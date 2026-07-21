@@ -268,6 +268,37 @@ static void RenderDocumentationImages(ClaudeSnapshot claude, CodexSnapshot codex
     g.DrawImage(codexBitmap, new Rectangle(80, 4, 64, 64));
     icons.Save(Path.Combine(output, "tray-icons.png"), ImageFormat.Png);
 
+    using (var social = new Bitmap(1280, 640))
+    using (Graphics socialGraphics = Graphics.FromImage(social))
+    {
+        socialGraphics.SmoothingMode = SmoothingMode.AntiAlias;
+        socialGraphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        socialGraphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+        socialGraphics.Clear(Color.FromArgb(25, 28, 36));
+
+        using var claudeAccent = new SolidBrush(TrayIconRenderer.NormalAccentColor(UsageProvider.Claude));
+        using var codexAccent = new SolidBrush(TrayIconRenderer.NormalAccentColor(UsageProvider.Codex));
+        using var white = new SolidBrush(Color.FromArgb(245, 247, 250));
+        using var muted = new SolidBrush(Color.FromArgb(185, 193, 204));
+        using var titleFont = new Font("Segoe UI", 52, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var subtitleFont = new Font("Segoe UI", 25, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var detailFont = new Font("Segoe UI", 19, FontStyle.Regular, GraphicsUnit.Pixel);
+        socialGraphics.FillRectangle(claudeAccent, 0, 0, 640, 12);
+        socialGraphics.FillRectangle(codexAccent, 640, 0, 640, 12);
+        socialGraphics.DrawString("AI Usage Tray", titleFont, white, 68, 52);
+        socialGraphics.DrawString("Claude + Codex usage — right beside the Windows clock", subtitleFont, white, 70, 126);
+        socialGraphics.DrawString("Windows 11   •   Local-only   •   No API key", detailFont, muted, 71, 172);
+        socialGraphics.DrawString("@tarailab", detailFont, muted, 1066, 64);
+
+        socialGraphics.DrawImage(claudeBitmap, new Rectangle(70, 230, 104, 104));
+        socialGraphics.DrawImage(codexBitmap, new Rectangle(190, 230, 104, 104));
+        using var claudeOverlay = new Bitmap(Path.Combine(output, "claude-overlay.png"));
+        using var codexOverlay = new Bitmap(Path.Combine(output, "codex-overlay.png"));
+        socialGraphics.DrawImage(claudeOverlay, new Rectangle(335, 220, 450, 368));
+        socialGraphics.DrawImage(codexOverlay, new Rectangle(805, 280, 405, 308));
+        social.Save(Path.Combine(output, "social-preview.png"), ImageFormat.Png);
+    }
+
     using var brand = new Bitmap(64, 64);
     using (Graphics brandGraphics = Graphics.FromImage(brand))
     {

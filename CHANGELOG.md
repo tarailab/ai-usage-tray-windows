@@ -2,6 +2,11 @@
 
 All notable changes are documented here. This project follows semantic versioning.
 
+## Unreleased
+
+- Added a GitHub-ready social preview, visual landing section, and public launch kit.
+- Clarified the project publisher and individual maker in the README.
+
 ## 0.1.0 — 2026-07-21
 
 - Initial public release.

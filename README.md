@@ -8,7 +8,7 @@
 See your Claude and Codex limits directly beside the Windows clock. No terminal,
 API key, browser login, cookie access, telemetry, or background web requests.
 
-![Two square percentage tray icons](docs/images/tray-icons.png)
+![AI Usage Tray for Windows: Claude and Codex usage overlays beside the Windows clock](docs/images/social-preview.png)
 
 ## Install — about one minute
 
@@ -30,6 +30,8 @@ the clock, or enable them in **Settings → Personalization → Taskbar → Othe
 tray icons**.
 
 ## What you get
+
+![Two square percentage tray icons](docs/images/tray-icons.png)
 
 - Two brand-colored tray percentages by default: Claude terracotta and Codex teal;
   choose Claude only, Codex only, or both.
@@ -157,8 +159,8 @@ single-file Windows executable plus its SHA-256 checksum under `artifacts/releas
 ## Project status
 
 This is an independent community project by [@tarailab](https://github.com/tarailab),
-not affiliated with or endorsed by Anthropic or OpenAI. Claude and Codex are
-trademarks of their respective owners.
+created by Mindaugas. It is not affiliated with or endorsed by Anthropic or OpenAI.
+Claude and Codex are trademarks of their respective owners.
 
 Contributions are welcome under the [MIT license](LICENSE). Please read
 [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
