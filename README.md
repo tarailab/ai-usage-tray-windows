@@ -25,6 +25,20 @@ No administrator permission is needed. If Windows SmartScreen appears, choose
 **More info → Run anyway**. Releases are currently unsigned; the source and SHA-256
 checksum are public so the download can be verified.
 
+### Why Windows shows “protected your PC”
+
+This is the first small public project published by an independent developer under
+Tarailab. SmartScreen's **unrecognized app** screen is a reputation warning for a new,
+unsigned file; it is not a Microsoft Defender antivirus detection or a finding that this
+release contains malware. Please only continue after confirming that the download came
+from this project's GitHub Release and that its SHA-256 matches. If you prefer not to
+run unsigned software, waiting for a signed release is the right choice—thank you for
+checking first.
+
+See [release verification](docs/RELEASE-VERIFICATION.md) for the exact released-file
+hash, build evidence, local Defender scan result, and the status of the public
+VirusTotal report.
+
 Windows may initially place new icons behind the **^** arrow. Drag both icons beside
 the clock, or enable them in **Settings → Personalization → Taskbar → Other system
 tray icons**.

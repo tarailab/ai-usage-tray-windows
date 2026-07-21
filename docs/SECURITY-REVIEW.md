@@ -1,7 +1,9 @@
 # Release security review — 2026-07-21
 
 This is a maintainer-led source, build, dependency, and local-runtime review for
-the initial Windows release. It is not a paid third-party penetration test.
+the initial Windows release. It included a thorough AI-assisted source and
+security-boundary review with GPT-5.6 SOL. It is not a paid third-party penetration
+test, an independent audit, or a warranty.
 
 ## Release decision
 

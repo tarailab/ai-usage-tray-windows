@@ -56,6 +56,9 @@ exactly matches the installed executable.
 - Every release includes a SHA-256 checksum. Releases are currently unsigned, so
   Windows SmartScreen reputation is a known distribution limitation, not a claim
   of code signing.
+- Exact release-file verification evidence, including the public SHA-256 and the
+  current VirusTotal-report status, is kept in
+  [docs/RELEASE-VERIFICATION.md](docs/RELEASE-VERIFICATION.md).
 
 ## Trust boundary and limitations
 
@@ -70,7 +73,10 @@ recognize the expected data. This project is independently reviewed and tested,
 but has not received a paid third-party penetration test.
 
 The dated initial-release evidence and remediated findings are recorded in
-[docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md).
+[docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md). The review included a thorough
+AI-assisted source and security-boundary review with GPT-5.6 SOL, alongside the
+automated checks listed there. It is not a substitute for an independent penetration
+test or a guarantee of security.
 
 ## Reporting a vulnerability
 
