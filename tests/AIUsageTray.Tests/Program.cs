@@ -8,6 +8,22 @@ string claudeFixture = Path.Combine(fixtures, "claude-plan-usage-history.json");
 string codexFixture = Path.Combine(fixtures, "codex-sessions");
 var now = new DateTimeOffset(2026, 7, 21, 13, 10, 0, TimeSpan.FromHours(3));
 var settings = new AppSettings(DayOfWeek.Wednesday, new TimeSpan(21, 59, 0));
+AppSettings migratedSettings = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(
+    "{\"ClaudeWeeklyResetDay\":3,\"ClaudeWeeklyResetTime\":\"21:59:00\"}") ?? throw new InvalidOperationException();
+Assert(migratedSettings.ClaudeTrayIconVisible && migratedSettings.CodexTrayIconVisible,
+    "Existing settings files must migrate to both tray icons visible by default.");
+AppSettings recoveredVisibility = new AppSettings
+{
+    ClaudeTrayIconVisible = false,
+    CodexTrayIconVisible = false
+}.EnsureVisibleIcon();
+Assert(recoveredVisibility.ClaudeTrayIconVisible && recoveredVisibility.CodexTrayIconVisible,
+    "Invalid settings must not leave the app with no way to reopen its tray menu.");
+Assert(AppInstaller.IsExpectedRunValue($"\"{AppInstaller.InstalledExe}\"") &&
+       !AppInstaller.IsExpectedRunValue($"cmd.exe /c start \"\" \"{AppInstaller.InstalledExe}\""),
+    "Startup detection must accept only the exact per-user app command.");
+Assert(AppInstaller.EscapeBatchPath(@"C:\Users\100%Real\App") == @"C:\Users\100%%Real\App",
+    "Uninstall paths must escape batch variable markers.");
 
 ClaudeSnapshot claude = ClaudeUsageReader.Read(settings, claudeFixture, now);
 Assert(claude.Error is null, $"Claude fixture error: {claude.Error}");
@@ -59,6 +75,13 @@ try
     CodexSnapshot behindLargeLine = CodexUsageReader.Read(temporaryRoot, now);
     Assert(behindLargeLine.Limits.Count == 1 && behindLargeLine.TotalTokens == 125000,
         "Reverse scanner did not find usage before a large non-usage event.");
+    string boundedPlanRoot = Path.Combine(temporaryRoot, "bounded-plan");
+    Directory.CreateDirectory(boundedPlanRoot);
+    string fixtureLine = File.ReadAllText(Path.Combine(codexFixture, "2026", "07", "21", "rollout-fixture.jsonl"));
+    File.WriteAllText(Path.Combine(boundedPlanRoot, "plan.jsonl"),
+        fixtureLine.Replace("\"plus\"", $"\"{new string('p', 100)}\"", StringComparison.Ordinal));
+    CodexSnapshot boundedPlan = CodexUsageReader.Read(boundedPlanRoot, now);
+    Assert(boundedPlan.PlanType?.Length == 32, "Untrusted Codex display strings must be bounded.");
 
     string missingClaudePath = Path.Combine(temporaryRoot, "missing-claude.json");
     ClaudeSnapshot noClaude = ClaudeUsageReader.Read(settings, missingClaudePath, now,
@@ -87,6 +110,14 @@ try
         new ClaudeInstallationEvidence(true, false));
     Assert(unknownClaude.Status.State == ProviderState.Error,
         "A Claude cache with no recognized percentage must not crash or pretend to be ready.");
+    string oversizedClaudePath = Path.Combine(temporaryRoot, "oversized-claude.json");
+    using (var oversized = new FileStream(oversizedClaudePath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        oversized.SetLength(32L * 1024 * 1024 + 1);
+    ClaudeSnapshot oversizedClaude = ClaudeUsageReader.Read(settings, oversizedClaudePath, now,
+        new ClaudeInstallationEvidence(true, false));
+    Assert(oversizedClaude.Status.State == ProviderState.Error &&
+           oversizedClaude.Error?.Contains("unexpectedly large") == true,
+        "Oversized Claude data must be rejected before it is loaded into memory.");
 
     string missingCodexRoot = Path.Combine(temporaryRoot, "missing-codex", "sessions");
     CodexSnapshot noCodex = CodexUsageReader.Read(missingCodexRoot, now, false);
@@ -166,7 +197,7 @@ if (args.Contains("--render-docs"))
         return;
     }
 }
-Console.WriteLine("PASS: fixtures, provider-state matrix, custom paths, reset fallback, icons, and metadata");
+Console.WriteLine("PASS: fixtures, security bounds, settings migration, provider states, paths, icons, and metadata");
 
 static void Assert(bool condition, string message)
 {

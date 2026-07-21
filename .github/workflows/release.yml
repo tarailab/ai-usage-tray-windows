@@ -12,10 +12,18 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: 8.0.x
+      - name: Restore
+        run: dotnet restore AIUsageTray.sln
+      - name: Formatting
+        run: dotnet format AIUsageTray.sln --verify-no-changes --no-restore
+      - name: Vulnerable dependencies
+        run: dotnet list AIUsageTray.sln package --vulnerable --include-transitive
       - name: Build self-contained release
         shell: pwsh
         run: ./scripts/build-release.ps1
@@ -28,4 +36,5 @@ jobs:
           artifacts/release/AIUsageTray-win-x64.exe
           artifacts/release/AIUsageTray-win-x64.exe.sha256
           --title "AI Usage Tray $env:GITHUB_REF_NAME"
+          --verify-tag
           --generate-notes

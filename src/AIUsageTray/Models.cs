@@ -62,7 +62,7 @@ internal static class TimeFormatting
     {
         >= 1_000_000 => $"{value / 1_000_000d:0.00}M",
         >= 1_000 => $"{value / 1_000d:0.#}K",
-        _ => value.ToString("N0")
+        _ => value.ToString("N0", CultureInfo.CurrentCulture)
     };
 
     internal static string Reset(DateTimeOffset resetAt, DateTimeOffset now, bool fallback = false)

@@ -7,11 +7,22 @@ internal static class AppInstaller
 {
     internal const string RunValueName = "AIUsageTray";
     internal const string GitHubUrl = "https://github.com/tarailab/ai-usage-tray-windows";
+    private static string LocalAppDataRoot
+    {
+        get
+        {
+            string root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrWhiteSpace(root) || !Path.IsPathFullyQualified(root))
+                throw new InvalidOperationException("Windows Local AppData could not be resolved safely.");
+            return Path.GetFullPath(root);
+        }
+    }
+
     internal static string InstallDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "AIUsageTray");
+        LocalAppDataRoot, "Programs", "AIUsageTray");
     internal static string InstalledExe => Path.Combine(InstallDirectory, "AIUsageTray.exe");
     internal static string DataDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIUsageTray");
+        LocalAppDataRoot, "AIUsageTray");
 
     internal static bool IsRunningInstalledCopy() =>
         Path.GetFullPath(Environment.ProcessPath ?? string.Empty)
@@ -19,6 +30,8 @@ internal static class AppInstaller
 
     internal static string Install()
     {
+        EnsureManagedPath(InstallDirectory);
+        EnsureManagedPath(DataDirectory);
         Directory.CreateDirectory(InstallDirectory);
         Directory.CreateDirectory(DataDirectory);
         string source = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot locate the running app.");
@@ -54,8 +67,13 @@ internal static class AppInstaller
     internal static bool IsRunAtStartupEnabled()
     {
         using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
-        return key?.GetValue(RunValueName) is string value &&
-               value.Contains("AIUsageTray.exe", StringComparison.OrdinalIgnoreCase);
+        return IsExpectedRunValue(key?.GetValue(RunValueName) as string);
+    }
+
+    internal static bool IsExpectedRunValue(string? value)
+    {
+        string expected = $"\"{InstalledExe}\"";
+        return value is not null && string.Equals(value.Trim(), expected, StringComparison.OrdinalIgnoreCase);
     }
 
     internal static void SetRunAtStartup(bool enabled)
@@ -65,24 +83,51 @@ internal static class AppInstaller
         else key.DeleteValue(RunValueName, false);
     }
 
-    internal static void OpenGitHub() => Process.Start(new ProcessStartInfo(GitHubUrl) { UseShellExecute = true });
+    internal static void OpenGitHub()
+    {
+        try { Process.Start(new ProcessStartInfo(GitHubUrl) { UseShellExecute = true }); }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"GitHub could not be opened.\n\n{ex.Message}", Program.AppName,
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
 
     internal static void PrepareUninstall(bool removeSettings)
     {
+        EnsureManagedPath(InstallDirectory);
+        EnsureManagedPath(DataDirectory);
         SetRunAtStartup(false);
         string script = Path.Combine(Path.GetTempPath(), $"AIUsageTray-uninstall-{Guid.NewGuid():N}.cmd");
-        string dataLine = removeSettings ? $"rmdir /s /q \"{DataDirectory}\"\r\n" : string.Empty;
+        string installDirectory = EscapeBatchPath(InstallDirectory);
+        string dataDirectory = EscapeBatchPath(DataDirectory);
+        string dataLine = removeSettings ? $"rmdir /s /q \"{dataDirectory}\"\r\n" : string.Empty;
         File.WriteAllText(script,
             "@echo off\r\n" +
             "timeout /t 2 /nobreak >nul\r\n" +
-            $"rmdir /s /q \"{InstallDirectory}\"\r\n" +
+            $"rmdir /s /q \"{installDirectory}\"\r\n" +
             dataLine +
             "del /q \"%~f0\"\r\n");
-        Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c \"\"{script}\"\"")
+        var startInfo = new ProcessStartInfo("cmd.exe")
         {
             UseShellExecute = false,
             CreateNoWindow = true,
             WindowStyle = ProcessWindowStyle.Hidden
-        });
+        };
+        startInfo.ArgumentList.Add("/d");
+        startInfo.ArgumentList.Add("/c");
+        startInfo.ArgumentList.Add(script);
+        Process.Start(startInfo);
+    }
+
+    internal static string EscapeBatchPath(string path) => path.Replace("%", "%%", StringComparison.Ordinal);
+
+    private static void EnsureManagedPath(string path)
+    {
+        string root = LocalAppDataRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) +
+                      Path.DirectorySeparatorChar;
+        string candidate = Path.GetFullPath(path);
+        if (!candidate.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Refusing a file operation outside Windows Local AppData.");
     }
 }

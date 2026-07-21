@@ -6,6 +6,8 @@ namespace AIUsageTray;
 
 internal static class CodexUsageReader
 {
+    private const int MaxSessionFiles = 100_000;
+    private const int RecentSessionFiles = 12;
     internal static string DefaultSessionsRoot => ProviderDetection.ResolveCodexLocation().SessionsRoot;
 
     internal static CodexSnapshot Read(string? sessionsRoot = null, DateTimeOffset? nowOverride = null,
@@ -30,8 +32,7 @@ internal static class CodexUsageReader
                     : Unavailable(now, null, ProviderState.NotDetected, "Codex not detected (optional)",
                         "Install or open Codex to activate this icon. Claude can still work by itself.", location.Home);
 
-            IEnumerable<string> files = Directory.EnumerateFiles(root, "*.jsonl", SearchOption.AllDirectories)
-                .OrderByDescending(File.GetLastWriteTimeUtc).Take(12);
+            List<string> files = FindRecentSessionFiles(root);
             TokenEvent? newest = null;
             string? source = null;
             foreach (string file in files)
@@ -78,6 +79,31 @@ internal static class CodexUsageReader
         string label, string guidance, string? dataRoot, string? error = null) =>
         new([], 0, 0, null, null, null, source, now, error,
             new(state, label, guidance, dataRoot));
+
+    private static List<string> FindRecentSessionFiles(string root)
+    {
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            ReturnSpecialDirectories = false,
+            AttributesToSkip = FileAttributes.ReparsePoint
+        };
+        var newest = new PriorityQueue<string, DateTime>();
+        int count = 0;
+        foreach (string file in Directory.EnumerateFiles(root, "*.jsonl", options))
+        {
+            if (++count > MaxSessionFiles)
+                throw new InvalidDataException("The Codex sessions folder contains too many files to scan safely.");
+            DateTime modified;
+            try { modified = File.GetLastWriteTimeUtc(file); }
+            catch (IOException) { continue; }
+            catch (UnauthorizedAccessException) { continue; }
+            newest.Enqueue(file, modified);
+            if (newest.Count > RecentSessionFiles) newest.Dequeue();
+        }
+        return newest.UnorderedItems.OrderByDescending(x => x.Priority).Select(x => x.Element).ToList();
+    }
 
     private static void AddLimit(List<CodexLimit> limits, LimitData? data, string fallback)
     {
@@ -153,7 +179,7 @@ internal static class CodexUsageReader
     {
         try
         {
-            using JsonDocument doc = JsonDocument.Parse(line);
+            using JsonDocument doc = JsonDocument.Parse(line, new JsonDocumentOptions { MaxDepth = 32 });
             JsonElement root = doc.RootElement;
             if (!root.TryGetProperty("timestamp", out JsonElement timestampEl) ||
                 !DateTimeOffset.TryParse(timestampEl.GetString(), CultureInfo.InvariantCulture,
@@ -174,7 +200,11 @@ internal static class CodexUsageReader
                 primary = ParseLimit(rateLimits, "primary");
                 secondary = ParseLimit(rateLimits, "secondary");
                 individual = ParseLimit(rateLimits, "individual_limit");
-                if (rateLimits.TryGetProperty("plan_type", out JsonElement planEl) && planEl.ValueKind == JsonValueKind.String) plan = planEl.GetString();
+                if (rateLimits.TryGetProperty("plan_type", out JsonElement planEl) && planEl.ValueKind == JsonValueKind.String)
+                {
+                    plan = planEl.GetString();
+                    if (plan is { Length: > 32 }) plan = plan[..32];
+                }
             }
             return new(timestamp, total, last, context, plan, primary, secondary, individual);
         }

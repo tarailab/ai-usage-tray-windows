@@ -14,6 +14,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly HotkeyWindow hotkeys = new();
     private readonly ToolStripMenuItem claudeStatusItem = new() { Enabled = false };
     private readonly ToolStripMenuItem codexStatusItem = new() { Enabled = false };
+    private readonly List<ToolStripMenuItem> claudeVisibilityItems = [];
+    private readonly List<ToolStripMenuItem> codexVisibilityItems = [];
+    private readonly List<ToolStripMenuItem> startupItems = [];
     private readonly System.Windows.Forms.Timer refreshTimer = new() { Interval = 30_000 };
     private readonly System.Windows.Forms.Timer hoverTimer = new() { Interval = 500 };
     private ClaudeSnapshot claude = ClaudeSnapshot.Empty("Waiting for Claude usage data…");
@@ -24,6 +27,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private DateTime claudeMouseMove;
     private DateTime codexMouseMove;
     private bool refreshInProgress;
+    private bool refreshFailureNotified;
 
     internal TrayApplicationContext()
     {
@@ -33,29 +37,31 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             Icon = claudeGeneratedIcon,
             Text = string.Empty,
-            Visible = true,
+            Visible = false,
             ContextMenuStrip = BuildMenu(UsageProvider.Claude, claudeStatusItem)
         };
         codexIcon = new NotifyIcon
         {
             Icon = codexGeneratedIcon,
             Text = string.Empty,
-            Visible = true,
+            Visible = false,
             ContextMenuStrip = BuildMenu(UsageProvider.Codex, codexStatusItem)
         };
         claudeIcon.DoubleClick += (_, _) => ToggleClaudeOverlay();
         codexIcon.DoubleClick += (_, _) => ToggleCodexOverlay();
         claudeIcon.MouseMove += (_, _) => { claudeMouseMove = DateTime.UtcNow; ShowClaudeHover(); };
         codexIcon.MouseMove += (_, _) => { codexMouseMove = DateTime.UtcNow; ShowCodexHover(); };
+        ApplyTrayIconVisibility();
 
         hotkeys.ClaudePressed += ToggleClaudeOverlay;
         hotkeys.CodexPressed += ToggleCodexOverlay;
         if (!hotkeys.ClaudeRegistered || !hotkeys.CodexRegistered)
         {
-            claudeIcon.BalloonTipTitle = Program.AppName;
-            claudeIcon.BalloonTipText = "One or more shortcuts are already in use. Double-click either tray icon instead.";
-            claudeIcon.BalloonTipIcon = ToolTipIcon.Warning;
-            claudeIcon.ShowBalloonTip(6000);
+            NotifyIcon visibleIcon = claudeIcon.Visible ? claudeIcon : codexIcon;
+            visibleIcon.BalloonTipTitle = Program.AppName;
+            visibleIcon.BalloonTipText = "One or more shortcuts are already in use. Double-click a visible tray icon instead.";
+            visibleIcon.BalloonTipIcon = ToolTipIcon.Warning;
+            visibleIcon.ShowBalloonTip(6000);
         }
 
         refreshTimer.Tick += async (_, _) => await RefreshAsync();
@@ -84,30 +90,107 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (provider == UsageProvider.Claude)
             menu.Items.Add("Weekly reset fallback…", null, (_, _) => ConfigureWeeklyReset());
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(BuildTrayIconsMenu());
         var startup = new ToolStripMenuItem("Start with Windows")
         {
-            Checked = AppInstaller.IsRunAtStartupEnabled(),
-            CheckOnClick = true
+            Checked = AppInstaller.IsRunAtStartupEnabled()
         };
-        startup.CheckedChanged += (_, _) =>
+        startup.Click += (_, _) =>
         {
-            try { AppInstaller.SetRunAtStartup(startup.Checked); }
+            try
+            {
+                AppInstaller.SetRunAtStartup(!AppInstaller.IsRunAtStartupEnabled());
+                UpdateStartupMenuChecks();
+            }
             catch (Exception ex)
             {
-                startup.Checked = !startup.Checked;
                 MessageBox.Show(ex.Message, Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                UpdateStartupMenuChecks();
             }
         };
+        startupItems.Add(startup);
         menu.Items.Add(startup);
         menu.Items.Add(provider == UsageProvider.Claude ? "Open Claude usage folder" : "Open Codex sessions folder",
             null, (_, _) => OpenSourceFolder(provider));
         menu.Items.Add("Detection details…", null, (_, _) => ShowDetectionDetails(provider));
-        menu.Items.Add("GitHub · @tarailab", null, (_, _) => AppInstaller.OpenGitHub());
+        menu.Items.Add("Help and documentation · GitHub", null, (_, _) => AppInstaller.OpenGitHub());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("About and privacy", null, (_, _) => ShowAbout());
         menu.Items.Add("Uninstall…", null, (_, _) => Uninstall());
-        menu.Items.Add("Exit both icons", null, (_, _) => ExitThread());
+        menu.Items.Add("Exit AI Usage Tray", null, (_, _) => ExitThread());
         return menu;
+    }
+
+    private ToolStripMenuItem BuildTrayIconsMenu()
+    {
+        var parent = new ToolStripMenuItem("Visible tray icons");
+        var claudeItem = new ToolStripMenuItem("Claude icon");
+        var codexItem = new ToolStripMenuItem("Codex icon");
+        claudeItem.Click += (_, _) => SetTrayIconVisibility(UsageProvider.Claude,
+            !settings.ClaudeTrayIconVisible);
+        codexItem.Click += (_, _) => SetTrayIconVisibility(UsageProvider.Codex,
+            !settings.CodexTrayIconVisible);
+        claudeVisibilityItems.Add(claudeItem);
+        codexVisibilityItems.Add(codexItem);
+        parent.DropDownItems.AddRange([claudeItem, codexItem]);
+        return parent;
+    }
+
+    private void SetTrayIconVisibility(UsageProvider provider, bool visible)
+    {
+        bool claudeVisible = provider == UsageProvider.Claude ? visible : settings.ClaudeTrayIconVisible;
+        bool codexVisible = provider == UsageProvider.Codex ? visible : settings.CodexTrayIconVisible;
+        if (!claudeVisible && !codexVisible)
+        {
+            MessageBox.Show("Keep at least one tray icon visible so you can reopen settings and exit the app.",
+                Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            UpdateTrayIconMenuChecks();
+            return;
+        }
+
+        AppSettings updated = settings with
+        {
+            ClaudeTrayIconVisible = claudeVisible,
+            CodexTrayIconVisible = codexVisible
+        };
+        try
+        {
+            updated.Save();
+            settings = updated;
+            if (!settings.ClaudeTrayIconVisible) claudeHover.Hide();
+            if (!settings.CodexTrayIconVisible) codexHover.Hide();
+            ApplyTrayIconVisibility();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"The tray icon setting could not be saved.\n\n{ex.Message}", Program.AppName,
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+            UpdateTrayIconMenuChecks();
+        }
+    }
+
+    private void ApplyTrayIconVisibility()
+    {
+        settings = settings.EnsureVisibleIcon();
+        if (claudeIcon.Visible != settings.ClaudeTrayIconVisible)
+            claudeIcon.Visible = settings.ClaudeTrayIconVisible;
+        if (codexIcon.Visible != settings.CodexTrayIconVisible)
+            codexIcon.Visible = settings.CodexTrayIconVisible;
+        UpdateTrayIconMenuChecks();
+    }
+
+    private void UpdateTrayIconMenuChecks()
+    {
+        foreach (ToolStripMenuItem item in claudeVisibilityItems)
+            item.Checked = settings.ClaudeTrayIconVisible;
+        foreach (ToolStripMenuItem item in codexVisibilityItems)
+            item.Checked = settings.CodexTrayIconVisible;
+    }
+
+    private void UpdateStartupMenuChecks()
+    {
+        bool enabled = AppInstaller.IsRunAtStartupEnabled();
+        foreach (ToolStripMenuItem item in startupItems) item.Checked = enabled;
     }
 
     private async Task RefreshAsync()
@@ -123,6 +206,18 @@ internal sealed class TrayApplicationContext : ApplicationContext
             claude = claudeTask.Result;
             codex = codexTask.Result;
             UpdateUi();
+            refreshFailureNotified = false;
+        }
+        catch (Exception ex)
+        {
+            if (refreshFailureNotified) return;
+            refreshFailureNotified = true;
+            NotifyIcon visibleIcon = claudeIcon.Visible ? claudeIcon : codexIcon;
+            visibleIcon.BalloonTipTitle = Program.AppName;
+            string message = $"Refresh failed safely: {ex.Message}";
+            visibleIcon.BalloonTipText = message[..Math.Min(200, message.Length)];
+            visibleIcon.BalloonTipIcon = ToolTipIcon.Warning;
+            visibleIcon.ShowBalloonTip(6000);
         }
         finally { refreshInProgress = false; }
     }
@@ -130,7 +225,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private void UpdateUi()
     {
         double? claudePercent = claude.Metrics.FirstOrDefault(x => x.Key == "five_hour")?.Utilization;
-        double? codexPercent = codex.Limits.FirstOrDefault()?.UsedPercent;
+        double? codexPercent = codex.Limits.Count == 0 ? null : codex.Limits[0].UsedPercent;
         claudeGeneratedIcon?.Dispose(); codexGeneratedIcon?.Dispose();
         claudeGeneratedIcon = TrayIconRenderer.Create(claudePercent, claude.Status.State, UsageProvider.Claude);
         codexGeneratedIcon = TrayIconRenderer.Create(codexPercent, codex.Status.State, UsageProvider.Codex);
@@ -138,6 +233,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         claudeIcon.Text = string.Empty; codexIcon.Text = string.Empty;
         claudeStatusItem.Text = $"Claude: {claude.Status.Label}";
         codexStatusItem.Text = $"Codex: {codex.Status.Label}";
+        ApplyTrayIconVisibility();
         claudeHover.UpdateSnapshot(claude); claudeOverlay.UpdateSnapshot(claude);
         codexHover.UpdateSnapshot(codex); codexOverlay.UpdateSnapshot(codex);
         if (claudeOverlay.Visible) PlaceClaude(claudeOverlay, true);
@@ -196,9 +292,17 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         using var dialog = new WeeklyResetDialog(settings);
         if (dialog.ShowDialog() != DialogResult.OK) return;
-        settings = dialog.Result;
-        settings.Save();
-        _ = RefreshAsync();
+        try
+        {
+            dialog.Result.Save();
+            settings = dialog.Result;
+            _ = RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"The reset setting could not be saved.\n\n{ex.Message}", Program.AppName,
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private void OpenSourceFolder(UsageProvider provider)
@@ -212,7 +316,14 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+        var explorer = new ProcessStartInfo("explorer.exe") { UseShellExecute = true };
+        explorer.ArgumentList.Add(folder);
+        try { Process.Start(explorer); }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"The data folder could not be opened.\n\n{ex.Message}", Program.AppName,
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private void ShowDetectionDetails(UsageProvider provider)
@@ -234,7 +345,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private static void ShowAbout() => MessageBox.Show(
         "AI Usage Tray for Windows · v0.1.0\n\n" +
-        "Two tray icons, one quiet native process. Reads existing local Claude Desktop and Codex usage files.\n\n" +
+        "Up to two tray icons, one quiet native process. Reads existing local Claude Desktop and Codex usage files.\n\n" +
         "Privacy: no credentials, cookies, API keys, telemetry, or network requests are used. " +
         "The GitHub link opens only when you click it.\n\nIndependent project by @tarailab.",
         Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -248,8 +359,16 @@ internal sealed class TrayApplicationContext : ApplicationContext
             "Cancel: keep everything.",
             "Uninstall AI Usage Tray", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
         if (choice == DialogResult.Cancel) return;
-        AppInstaller.PrepareUninstall(choice == DialogResult.Yes);
-        ExitThread();
+        try
+        {
+            AppInstaller.PrepareUninstall(choice == DialogResult.Yes);
+            ExitThread();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Uninstall could not be started.\n\n{ex.Message}", Program.AppName,
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     protected override void ExitThreadCore()

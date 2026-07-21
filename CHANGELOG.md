@@ -18,3 +18,5 @@ All notable changes are documented here. This project follows semantic versionin
 - Detected-path details in menus and source-folder actions.
 - Safe replacement of a running installed copy during updates.
 - Claude labels matching its Usage screen, with relative reset countdowns and system-formatted local times.
+- Both tray icons visible by default with per-provider visibility controls in either tray menu.
+- GitHub help entry plus bounded local-file parsing and release-workflow hardening.

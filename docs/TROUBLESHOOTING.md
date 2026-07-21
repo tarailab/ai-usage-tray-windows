@@ -6,6 +6,9 @@ Click the **^** arrow beside the Windows clock. If the icons are there, drag the
 onto the taskbar. You can also open **Settings → Personalization → Taskbar → Other
 system tray icons** and enable AI Usage Tray.
 
+If one provider icon is visible, right-click it and open **Visible tray icons** to
+restore the other. The app refuses to hide both icons at once.
+
 ## An icon shows a gray `–`
 
 This is a normal optional/not-ready state. Right-click the icon to see which case

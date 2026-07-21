@@ -2,9 +2,29 @@ using System.Text.Json;
 
 namespace AIUsageTray;
 
-internal sealed record AppSettings(DayOfWeek? ClaudeWeeklyResetDay = null,
-    TimeSpan? ClaudeWeeklyResetTime = null, bool NoProvidersHelpShown = false)
+internal sealed record AppSettings
 {
+    private const long MaxSettingsBytes = 64 * 1024;
+    private static readonly JsonSerializerOptions SerializerOptions = new()
+    {
+        WriteIndented = true,
+        MaxDepth = 16
+    };
+
+    public AppSettings() { }
+
+    internal AppSettings(DayOfWeek? claudeWeeklyResetDay, TimeSpan? claudeWeeklyResetTime)
+    {
+        ClaudeWeeklyResetDay = claudeWeeklyResetDay;
+        ClaudeWeeklyResetTime = claudeWeeklyResetTime;
+    }
+
+    public DayOfWeek? ClaudeWeeklyResetDay { get; init; }
+    public TimeSpan? ClaudeWeeklyResetTime { get; init; }
+    public bool NoProvidersHelpShown { get; init; }
+    public bool ClaudeTrayIconVisible { get; init; } = true;
+    public bool CodexTrayIconVisible { get; init; } = true;
+
     internal static string SettingsPath => Path.Combine(AppInstaller.DataDirectory, "settings.json");
 
     internal static AppSettings Load()
@@ -12,7 +32,11 @@ internal sealed record AppSettings(DayOfWeek? ClaudeWeeklyResetDay = null,
         try
         {
             if (!File.Exists(SettingsPath)) return new();
-            return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath)) ?? new();
+            var info = new FileInfo(SettingsPath);
+            if (info.Length > MaxSettingsBytes) return new();
+            AppSettings loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath),
+                SerializerOptions) ?? new();
+            return loaded.EnsureVisibleIcon();
         }
         catch { return new(); }
     }
@@ -20,8 +44,25 @@ internal sealed record AppSettings(DayOfWeek? ClaudeWeeklyResetDay = null,
     internal void Save()
     {
         Directory.CreateDirectory(AppInstaller.DataDirectory);
-        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        string temporary = Path.Combine(AppInstaller.DataDirectory, $".settings-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var writer = new StreamWriter(stream))
+                writer.Write(JsonSerializer.Serialize(EnsureVisibleIcon(), SerializerOptions));
+            File.Move(temporary, SettingsPath, true);
+        }
+        finally
+        {
+            try { if (File.Exists(temporary)) File.Delete(temporary); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
+
+    internal AppSettings EnsureVisibleIcon() => ClaudeTrayIconVisible || CodexTrayIconVisible
+        ? this
+        : this with { ClaudeTrayIconVisible = true, CodexTrayIconVisible = true };
 
     internal DateTimeOffset? NextClaudeWeeklyReset(DateTimeOffset now)
     {

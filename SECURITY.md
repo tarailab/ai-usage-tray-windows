@@ -11,18 +11,66 @@ It reads:
   percentages and timestamps.
 - The tail of up to 12 recently modified Codex `.jsonl` session files, solely to
   locate and parse the newest structured `token_count` event.
-- Its own optional `%LOCALAPPDATA%\AIUsageTray\settings.json` reset fallback.
+- Its own `%LOCALAPPDATA%\AIUsageTray\settings.json` reset and icon-visibility preferences.
 
 It does not intentionally parse, save, display, or transmit prompts, tool results,
 filenames, credentials, cookies, OAuth tokens, or API keys. No usage data leaves
 the computer. Clicking `@tarailab` or the GitHub menu item is the only action that
 opens a network destination.
 
+## Defensive parsing
+
+Vendor files are treated as untrusted local input even though they normally come
+from Claude or Codex:
+
+- Claude history is limited to 32 MB, 50,000 samples, a shallow JSON structure,
+  recognized percentage keys, and a short organization identifier.
+- Codex scanning considers only the 12 newest `.jsonl` files, reads at most 32 MB
+  from each tail, rejects candidate lines over 1 MB, caps directory enumeration,
+  skips filesystem reparse points, and parses only structured `token_count` fields.
+- Settings are limited to 64 KB and replaced atomically from a new same-directory
+  file so an interrupted write cannot leave a partially written configuration.
+
+Malformed, oversized, inaccessible, or changed formats produce a local status
+message; they do not trigger a network fallback or credential access.
+
 ## Local permissions
 
 Installation is per-user and does not request administrator rights. The executable
 is copied to `%LOCALAPPDATA%\Programs\AIUsageTray`, and startup uses the current
 user's standard `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` entry.
+
+Installer and uninstall targets are resolved and checked beneath the current
+account's Local AppData directory. Process arguments are passed separately rather
+than composed into a shell command, and the startup entry is accepted only when it
+exactly matches the installed executable.
+
+## Release supply chain
+
+- There are no application `PackageReference` dependencies; the self-contained
+  build uses the .NET 8 runtime supplied by the pinned SDK.
+- GitHub Actions are pinned to full commit SHAs and run with minimum repository
+  permissions and checkout credentials disabled.
+- Build and release workflows verify formatting and query NuGet's current
+  vulnerability advisory feed.
+- Every release includes a SHA-256 checksum. Releases are currently unsigned, so
+  Windows SmartScreen reputation is a known distribution limitation, not a claim
+  of code signing.
+
+## Trust boundary and limitations
+
+This utility does not defend against another process already running as the same
+Windows user. Such a process can read the same vendor files, replace per-user
+executables, alter environment variables, or modify HKCU startup entries. A
+compromised Windows account is outside this app's security boundary.
+
+Claude and Codex own their local file formats and may change them without notice.
+The parser fails closed with an unavailable/error state when it cannot safely
+recognize the expected data. This project is independently reviewed and tested,
+but has not received a paid third-party penetration test.
+
+The dated initial-release evidence and remediated findings are recorded in
+[docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md).
 
 ## Reporting a vulnerability
 

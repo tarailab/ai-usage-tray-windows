@@ -30,19 +30,20 @@ tray icons**.
 
 ## What you get
 
-- Two clear tray percentages in one lightweight native process.
+- Two clear tray percentages by default, with either provider icon individually hideable.
 - A perimeter bar that fills clockwise from 12 o'clock.
 - Claude session, weekly, Fable availability, remaining capacity, and reset estimate.
 - Codex account window, remaining capacity, exact reported reset, and local token activity.
 - Hover cards that stay separated: Codex above Claude.
 - `Ctrl+Alt+C` for Claude and `Ctrl+Alt+O` for Codex overlays.
 - Automatic 30-second local refresh and silent Windows startup.
-- One-click uninstall from either tray menu.
+- One-click GitHub help and uninstall from either tray menu.
 
 ## What appears on different setups
 
-Both icons remain visible so their meaning never changes and a newly installed provider
-can activate automatically.
+Both icons are visible by default so a newly installed provider can activate automatically.
+If only one matters to you, right-click either icon and use **Visible tray icons**. At
+least one remains visible so settings and Exit cannot become unreachable.
 
 | What is on this PC | Claude icon | Codex icon |
 |---|---|---|
@@ -70,12 +71,13 @@ AI Usage Tray is intentionally less invasive than monitors that reuse login toke
 |---|---|
 | Read Claude Desktop's local percentage history | Read or decrypt OAuth tokens, cookies, or API keys |
 | Scan recent local Codex session logs for `token_count` records | Send prompts, filenames, account data, or usage anywhere |
-| Store one optional reset-day setting on your PC | Include analytics, advertising, telemetry, or an update service |
+| Store reset and icon-visibility preferences on your PC | Include analytics, advertising, telemetry, or an update service |
 | Open GitHub only when you click `@tarailab` | Make automatic network requests |
 
 The Codex reader scans the tail of recent local session files to find the newest
 structured `token_count` event. Other event contents are not parsed or stored.
-See [SECURITY.md](SECURITY.md) for the full boundary.
+See [SECURITY.md](SECURITY.md) for the full boundary and the dated
+[release security review](docs/SECURITY-REVIEW.md) for checks and residual risks.
 
 ## Files and path detection
 
@@ -120,6 +122,7 @@ unrecognized data is shown explicitly.
 Press `Esc` or click **×** to close an overlay. The `@tarailab` handle opens this
 repository only when clicked. Choose **Detection details…** to see the exact state,
 data folder, source file, last check, and non-sensitive technical error if there is one.
+Choose **Help and documentation · GitHub** to open the project guide and troubleshooting.
 
 ## Uninstall
 

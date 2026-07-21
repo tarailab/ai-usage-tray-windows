@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 namespace AIUsageTray;
@@ -37,7 +38,7 @@ internal static class TrayIconRenderer
         DrawSquareProgress(g, progress, percent is null || state is ProviderState.Error or
             ProviderState.Waiting or ProviderState.NotDetected ? 0 : Math.Clamp(percent.Value, 0, 100));
         string text = state == ProviderState.Error ? "!"
-            : percent is null ? "–" : Math.Round(percent.Value).ToString("0");
+            : percent is null ? "–" : Math.Round(percent.Value).ToString("0", CultureInfo.InvariantCulture);
         float fontSize = text.Length >= 3 ? 25 : text.Length == 2 ? 34 : 41;
         using var font = new Font("Arial Narrow", fontSize, FontStyle.Bold, GraphicsUnit.Pixel);
         using var brush = new SolidBrush(Color.White);

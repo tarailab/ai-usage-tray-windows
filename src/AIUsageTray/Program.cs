@@ -52,7 +52,8 @@ internal static class Program
                 WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden
             });
             if (!silent)
-                MessageBox.Show("Installed. Look for the two percentage icons by the Windows clock.",
+                MessageBox.Show("Installed. Look for the usage icons by the Windows clock. " +
+                                "You can hide either provider from the right-click menu.",
                     AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Exception ex)

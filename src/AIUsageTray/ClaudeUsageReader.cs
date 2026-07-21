@@ -4,6 +4,8 @@ namespace AIUsageTray;
 
 internal static class ClaudeUsageReader
 {
+    private const long MaxHistoryBytes = 32L * 1024 * 1024;
+    private const int MaxSamples = 50_000;
     private static readonly (string Key, string ShortKey, string Label, TimeSpan? Window)[] Definitions =
     [
         ("five_hour", "fh", "Current session", TimeSpan.FromHours(5)),
@@ -17,6 +19,8 @@ internal static class ClaudeUsageReader
         ("omelette_promotional", "op", "Promotional limit", null),
         ("extra_usage", "xu", "Extra usage", null)
     ];
+    private static readonly HashSet<string> RecognizedShortKeys =
+        Definitions.Select(x => x.ShortKey).ToHashSet(StringComparer.Ordinal);
 
     internal static ClaudeSnapshot Read(AppSettings settings, string? historyPath = null,
         DateTimeOffset? nowOverride = null, ClaudeInstallationEvidence? evidenceOverride = null)
@@ -28,7 +32,7 @@ internal static class ClaudeUsageReader
             if (path is null || !File.Exists(path))
             {
                 ClaudeInstallationEvidence evidence = evidenceOverride ?? ProviderDetection.DetectClaude();
-                string? root = path is null ? null : Path.GetDirectoryName(path);
+                string? root = SafeDirectoryName(path);
                 if (evidence.Desktop)
                     return Unavailable(now, path, ProviderState.Waiting, "Claude detected — waiting for usage data",
                         "Open Claude Desktop and its Usage screen once. This icon will update automatically.", root);
@@ -42,8 +46,12 @@ internal static class ClaudeUsageReader
             string json;
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
                        FileShare.ReadWrite | FileShare.Delete))
-            using (var reader = new StreamReader(stream)) json = reader.ReadToEnd();
-            using JsonDocument document = JsonDocument.Parse(json);
+            {
+                if (stream.Length > MaxHistoryBytes)
+                    throw new InvalidDataException("Claude's usage history is unexpectedly large.");
+                using (var reader = new StreamReader(stream)) json = reader.ReadToEnd();
+            }
+            using JsonDocument document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 16 });
             if (!document.RootElement.TryGetProperty("samples", out JsonElement samplesElement) ||
                 samplesElement.ValueKind != JsonValueKind.Array)
                 throw new InvalidDataException("Claude's usage history has an unexpected format.");
@@ -54,11 +62,15 @@ internal static class ClaudeUsageReader
                 if (!element.TryGetProperty("t", out JsonElement t) || !t.TryGetInt64(out long milliseconds)) continue;
                 string? org = element.TryGetProperty("org", out JsonElement orgEl) && orgEl.ValueKind == JsonValueKind.String
                     ? orgEl.GetString() : null;
+                if (org is { Length: > 256 }) throw new InvalidDataException("Claude's organization identifier is invalid.");
                 if (!element.TryGetProperty("u", out JsonElement usage) || usage.ValueKind != JsonValueKind.Object) continue;
                 var values = new Dictionary<string, double>(StringComparer.Ordinal);
                 foreach (JsonProperty property in usage.EnumerateObject())
-                    if (property.Value.TryGetDouble(out double value)) values[property.Name] = value;
+                    if (RecognizedShortKeys.Contains(property.Name) && property.Value.TryGetDouble(out double value))
+                        values[property.Name] = value;
                 samples.Add(new(DateTimeOffset.FromUnixTimeMilliseconds(milliseconds), org, values));
+                if (samples.Count > MaxSamples)
+                    throw new InvalidDataException("Claude's usage history contains too many samples.");
             }
 
             if (samples.Count == 0)
@@ -110,9 +122,17 @@ internal static class ClaudeUsageReader
         catch (Exception ex)
         {
             return Unavailable(now, historyPath, ProviderState.Error, "Claude usage data could not be read",
-                "The file may be changing or its format may have changed. Refresh once, then report it if this persists.",
-                historyPath is null ? null : Path.GetDirectoryName(historyPath), ex.Message);
+                    "The file may be changing or its format may have changed. Refresh once, then report it if this persists.",
+                SafeDirectoryName(historyPath), ex.Message);
         }
+    }
+
+    private static string? SafeDirectoryName(string? path)
+    {
+        if (path is null) return null;
+        try { return Path.GetDirectoryName(path); }
+        catch (ArgumentException) { return null; }
+        catch (NotSupportedException) { return null; }
     }
 
     private static ClaudeSnapshot Unavailable(DateTimeOffset now, string? path, ProviderState state,
