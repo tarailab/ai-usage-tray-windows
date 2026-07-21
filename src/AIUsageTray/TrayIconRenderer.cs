@@ -10,26 +10,30 @@ internal static class TrayIconRenderer
 {
     [DllImport("user32.dll", CharSet = CharSet.Auto)] private static extern bool DestroyIcon(IntPtr handle);
 
+    internal static Color BackgroundColor(UsageProvider provider) => provider == UsageProvider.Claude
+        ? Color.FromArgb(119, 69, 47)   // Claude-derived terracotta, darkened for white-number contrast.
+        : Color.FromArgb(11, 95, 76);   // Codex/OpenAI-derived teal, darkened for white-number contrast.
+
+    internal static Color NormalAccentColor(UsageProvider provider) => provider == UsageProvider.Claude
+        ? Color.FromArgb(244, 164, 132)
+        : Color.FromArgb(102, 220, 187);
+
     internal static Icon Create(double? percent, ProviderState state, UsageProvider provider)
     {
         using var bitmap = new Bitmap(64, 64);
         using Graphics g = Graphics.FromImage(bitmap);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-        Color normal = provider == UsageProvider.Claude
-            ? Color.FromArgb(97, 200, 145)
-            : Color.FromArgb(95, 157, 255);
+        Color normal = NormalAccentColor(provider);
         Color accent = state is ProviderState.Error or ProviderState.Waiting or ProviderState.NotDetected ||
-                       state == ProviderState.Stale || percent is null ? Color.FromArgb(122, 128, 140)
-            : percent >= 85 ? Color.FromArgb(239, 93, 88)
-            : percent >= 65 ? Color.FromArgb(242, 170, 71)
+                       state == ProviderState.Stale || percent is null ? Color.FromArgb(190, 196, 207)
+            : percent >= 85 ? Color.FromArgb(255, 126, 120)
+            : percent >= 65 ? Color.FromArgb(255, 190, 82)
             : normal;
-        Color background = provider == UsageProvider.Claude
-            ? Color.FromArgb(30, 31, 36)
-            : Color.FromArgb(24, 29, 39);
+        Color background = BackgroundColor(provider);
         Color trackColor = provider == UsageProvider.Claude
-            ? Color.FromArgb(76, 79, 88)
-            : Color.FromArgb(67, 76, 93);
+            ? Color.FromArgb(190, 121, 95)
+            : Color.FromArgb(79, 175, 148);
         using var fill = new SolidBrush(background);
         using var track = new Pen(trackColor, 5) { StartCap = LineCap.Square, EndCap = LineCap.Square };
         using var progress = new Pen(accent, 5) { StartCap = LineCap.Square, EndCap = LineCap.Square };

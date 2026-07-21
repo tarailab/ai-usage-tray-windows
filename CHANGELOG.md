@@ -22,3 +22,4 @@ All notable changes are documented here. This project follows semantic versionin
 - GitHub help entry plus bounded local-file parsing and release-workflow hardening.
 - A mutually exclusive Claude-only, Codex-only, or Both tray-icon selector.
 - Updates preserve the user's Start with Windows choice; both tray menus refresh their shared state when opened.
+- Distinct high-contrast terracotta Claude and teal Codex tray-icon backgrounds.

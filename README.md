@@ -31,7 +31,8 @@ tray icons**.
 
 ## What you get
 
-- Two clear tray percentages by default; choose Claude only, Codex only, or both.
+- Two brand-colored tray percentages by default: Claude terracotta and Codex teal;
+  choose Claude only, Codex only, or both.
 - A perimeter bar that fills clockwise from 12 o'clock.
 - Claude session, weekly, Fable availability, remaining capacity, and reset estimate.
 - Codex account window, remaining capacity, exact reported reset, and local token activity.

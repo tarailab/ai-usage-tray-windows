@@ -179,6 +179,15 @@ using (Icon errorIcon = TrayIconRenderer.Create(null, ProviderState.Error, Usage
     Assert(claudeIcon.Width > 0 && codexIcon.Width > 0 && missingIcon.Width > 0 && errorIcon.Width > 0,
         "Ready, optional, and error tray icons did not render.");
 }
+Color claudeBackground = TrayIconRenderer.BackgroundColor(UsageProvider.Claude);
+Color codexBackground = TrayIconRenderer.BackgroundColor(UsageProvider.Codex);
+Assert(claudeBackground != codexBackground, "Provider tray backgrounds must be visually distinct.");
+Assert(ContrastRatio(claudeBackground, Color.White) >= 7 &&
+       ContrastRatio(codexBackground, Color.White) >= 7,
+    "White tray percentages must retain at least 7:1 contrast on both provider backgrounds.");
+Assert(ContrastRatio(claudeBackground, TrayIconRenderer.NormalAccentColor(UsageProvider.Claude)) >= 3 &&
+       ContrastRatio(codexBackground, TrayIconRenderer.NormalAccentColor(UsageProvider.Codex)) >= 3,
+    "Normal perimeter bars must retain at least 3:1 contrast on provider backgrounds.");
 
 if (args.Contains("--render-docs"))
 {
@@ -209,6 +218,23 @@ Console.WriteLine("PASS: fixtures, security bounds, settings migration, provider
 static void Assert(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException(message);
+}
+
+static double ContrastRatio(Color first, Color second)
+{
+    double firstLuminance = RelativeLuminance(first);
+    double secondLuminance = RelativeLuminance(second);
+    return (Math.Max(firstLuminance, secondLuminance) + 0.05) /
+           (Math.Min(firstLuminance, secondLuminance) + 0.05);
+}
+
+static double RelativeLuminance(Color color) =>
+    0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
+
+static double Linear(byte channel)
+{
+    double value = channel / 255d;
+    return value <= 0.04045 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
 }
 
 static void RenderDocumentationImages(ClaudeSnapshot claude, CodexSnapshot codex)
@@ -247,10 +273,10 @@ static void RenderDocumentationImages(ClaudeSnapshot claude, CodexSnapshot codex
     {
         brandGraphics.SmoothingMode = SmoothingMode.AntiAlias;
         brandGraphics.Clear(Color.FromArgb(25, 28, 36));
-        using var green = new Pen(Color.FromArgb(97, 200, 145), 5);
-        using var blue = new Pen(Color.FromArgb(95, 157, 255), 5);
-        brandGraphics.DrawLines(green, new Point[] { new(3, 60), new(3, 3), new(32, 3) });
-        brandGraphics.DrawLines(blue, new Point[] { new(32, 3), new(60, 3), new(60, 60), new(32, 60) });
+        using var claudeBrand = new Pen(TrayIconRenderer.NormalAccentColor(UsageProvider.Claude), 5);
+        using var codexBrand = new Pen(TrayIconRenderer.NormalAccentColor(UsageProvider.Codex), 5);
+        brandGraphics.DrawLines(claudeBrand, new Point[] { new(3, 60), new(3, 3), new(32, 3) });
+        brandGraphics.DrawLines(codexBrand, new Point[] { new(32, 3), new(60, 3), new(60, 60), new(32, 60) });
         using var font = new Font("Arial Narrow", 27, FontStyle.Bold, GraphicsUnit.Pixel);
         using var brush = new SolidBrush(Color.White);
         string label = "AI";
