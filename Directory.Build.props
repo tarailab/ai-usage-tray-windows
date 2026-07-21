@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Authors>tarailab</Authors>
+    <Company>tarailab</Company>
+    <Product>AI Usage Tray for Windows</Product>
+    <Copyright>Copyright © 2026 tarailab</Copyright>
+    <RepositoryUrl>https://github.com/tarailab/ai-usage-tray-windows</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+</Project>

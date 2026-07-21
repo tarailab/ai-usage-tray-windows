@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "samples": [
+    { "t": 1784628000000, "org": "fixture-org", "u": { "fh": 0, "sd": 17 } },
+    { "t": 1784628060000, "org": "fixture-org", "u": { "fh": 42, "sd": 18 } }
+  ]
+}

@@ -1,0 +1,13 @@
+# Changelog
+
+All notable changes are documented here. This project follows semantic versioning.
+
+## 0.1.0 — 2026-07-21
+
+- Initial public release.
+- Claude and Codex percentages in two Windows tray icons owned by one process.
+- Clockwise square perimeter usage indicators with large numbers.
+- Separate hover cards and global keyboard overlays.
+- Local-only, credential-free data readers with 30-second refresh.
+- Optional per-user Claude weekly reset fallback.
+- Per-user installation, silent startup, and one-click uninstall.

@@ -1,0 +1,50 @@
+name: Bug report
+description: Report something that is not working as expected
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping. **Do not attach real Claude or Codex session files**—they may contain private content.
+  - type: input
+    id: version
+    attributes:
+      label: AI Usage Tray version
+      description: Right-click an icon and open About and privacy.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Affected icon
+      options: [Claude, Codex, Both, Installation or uninstall]
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Explain what you expected and what appeared instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Hover the Claude icon
+        2. ...
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: I removed names, prompts, filenames, tokens, and unrelated notifications from screenshots or text.
+          required: true

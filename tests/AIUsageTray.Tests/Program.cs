@@ -1,0 +1,117 @@
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using AIUsageTray;
+
+string fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures");
+string claudeFixture = Path.Combine(fixtures, "claude-plan-usage-history.json");
+string codexFixture = Path.Combine(fixtures, "codex-sessions");
+var now = new DateTimeOffset(2026, 7, 21, 12, 0, 0, TimeSpan.FromHours(3));
+var settings = new AppSettings(DayOfWeek.Wednesday, new TimeSpan(21, 59, 0));
+
+ClaudeSnapshot claude = ClaudeUsageReader.Read(settings, claudeFixture, now);
+Assert(claude.Error is null, $"Claude fixture error: {claude.Error}");
+ClaudeMetric fiveHour = claude.Metrics.Single(x => x.Key == "five_hour");
+ClaudeMetric weekly = claude.Metrics.Single(x => x.Key == "seven_day");
+ClaudeMetric fable = claude.Metrics.Single(x => x.Key == "fable");
+Assert(fiveHour.Utilization == 42, "Claude five-hour percentage was not parsed.");
+Assert(weekly.Utilization == 18, "Claude weekly percentage was not parsed.");
+Assert(weekly.ResetIsFallback && weekly.ResetAt?.DayOfWeek == DayOfWeek.Wednesday &&
+       weekly.ResetAt?.Hour == 21 && weekly.ResetAt?.Minute == 59,
+    "Configured Claude weekly fallback was not applied.");
+Assert(!fable.IsAvailable, "Fixture should expose Fable as locally unavailable.");
+ClaudeSnapshot noFallback = ClaudeUsageReader.Read(new AppSettings(), claudeFixture, now);
+Assert(noFallback.Metrics.Single(x => x.Key == "seven_day").ResetAt is null,
+    "A public default must not guess an account-specific weekly reset.");
+
+CodexSnapshot codex = CodexUsageReader.Read(codexFixture, now);
+Assert(codex.Error is null, $"Codex fixture error: {codex.Error}");
+Assert(codex.Limits.Count == 1 && Math.Abs(codex.Limits[0].UsedPercent - 12.5) < 0.001,
+    "Codex rate limit was not parsed.");
+Assert(codex.TotalTokens == 125000 && codex.LastTurnTokens == 9000,
+    "Codex token counters were not parsed.");
+Assert(codex.PlanType == "plus" && codex.ContextWindow == 258400,
+    "Codex plan/context metadata was not parsed.");
+
+string temporaryRoot = Path.Combine(Path.GetTempPath(), $"AIUsageTray-tests-{Guid.NewGuid():N}");
+try
+{
+    Directory.CreateDirectory(temporaryRoot);
+    string largeTail = Path.Combine(temporaryRoot, "large-tail.jsonl");
+    File.Copy(Path.Combine(codexFixture, "2026", "07", "21", "rollout-fixture.jsonl"), largeTail);
+    File.AppendAllText(largeTail, new string('x', 1_100_000) + Environment.NewLine);
+    CodexSnapshot behindLargeLine = CodexUsageReader.Read(temporaryRoot, now);
+    Assert(behindLargeLine.Limits.Count == 1 && behindLargeLine.TotalTokens == 125000,
+        "Reverse scanner did not find usage before a large non-usage event.");
+}
+finally
+{
+    if (Directory.Exists(temporaryRoot)) Directory.Delete(temporaryRoot, true);
+}
+
+using (Icon claudeIcon = TrayIconRenderer.Create(42, false, UsageProvider.Claude))
+using (Icon codexIcon = TrayIconRenderer.Create(12.5, false, UsageProvider.Codex))
+{
+    Assert(claudeIcon.Width > 0 && codexIcon.Width > 0, "Tray icons did not render.");
+}
+
+if (args.Contains("--render-docs")) RenderDocumentationImages(claude, codex);
+Console.WriteLine("PASS: sanitized Claude and Codex fixtures, reset fallback, icons, and metadata");
+
+static void Assert(bool condition, string message)
+{
+    if (!condition) throw new InvalidOperationException(message);
+}
+
+static void RenderDocumentationImages(ClaudeSnapshot claude, CodexSnapshot codex)
+{
+    string repository = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+    string output = Path.Combine(repository, "docs", "images");
+    Directory.CreateDirectory(output);
+    using (var form = new ClaudeStatsForm(true))
+    {
+        form.UpdateSnapshot(claude); form.CreateControl();
+        using var image = new Bitmap(form.Width, form.Height);
+        form.DrawToBitmap(image, new Rectangle(0, 0, image.Width, image.Height));
+        image.Save(Path.Combine(output, "claude-overlay.png"), ImageFormat.Png);
+    }
+    using (var form = new CodexStatsForm(true))
+    {
+        form.UpdateSnapshot(codex); form.CreateControl();
+        using var image = new Bitmap(form.Width, form.Height);
+        form.DrawToBitmap(image, new Rectangle(0, 0, image.Width, image.Height));
+        image.Save(Path.Combine(output, "codex-overlay.png"), ImageFormat.Png);
+    }
+    using var icons = new Bitmap(148, 72);
+    using Graphics g = Graphics.FromImage(icons);
+    g.Clear(Color.FromArgb(245, 246, 248));
+    g.InterpolationMode = InterpolationMode.NearestNeighbor;
+    using Icon claudeIcon = TrayIconRenderer.Create(42, false, UsageProvider.Claude);
+    using Icon codexIcon = TrayIconRenderer.Create(13, false, UsageProvider.Codex);
+    using Bitmap claudeBitmap = claudeIcon.ToBitmap();
+    using Bitmap codexBitmap = codexIcon.ToBitmap();
+    g.DrawImage(claudeBitmap, new Rectangle(4, 4, 64, 64));
+    g.DrawImage(codexBitmap, new Rectangle(80, 4, 64, 64));
+    icons.Save(Path.Combine(output, "tray-icons.png"), ImageFormat.Png);
+
+    using var brand = new Bitmap(64, 64);
+    using (Graphics brandGraphics = Graphics.FromImage(brand))
+    {
+        brandGraphics.SmoothingMode = SmoothingMode.AntiAlias;
+        brandGraphics.Clear(Color.FromArgb(25, 28, 36));
+        using var green = new Pen(Color.FromArgb(97, 200, 145), 5);
+        using var blue = new Pen(Color.FromArgb(95, 157, 255), 5);
+        brandGraphics.DrawLines(green, new Point[] { new(3, 60), new(3, 3), new(32, 3) });
+        brandGraphics.DrawLines(blue, new Point[] { new(32, 3), new(60, 3), new(60, 60), new(32, 60) });
+        using var font = new Font("Arial Narrow", 27, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var brush = new SolidBrush(Color.White);
+        string label = "AI";
+        SizeF labelSize = brandGraphics.MeasureString(label, font);
+        brandGraphics.DrawString(label, font, brush, (64 - labelSize.Width) / 2f, (64 - labelSize.Height) / 2f - 2);
+    }
+    IntPtr iconHandle = brand.GetHicon();
+    using (Icon temporary = Icon.FromHandle(iconHandle))
+    using (Icon applicationIcon = (Icon)temporary.Clone())
+    using (var stream = File.Create(Path.Combine(repository, "src", "AIUsageTray", "AIUsageTray.ico")))
+        applicationIcon.Save(stream);
+    Console.WriteLine($"RENDER: {output}");
+}

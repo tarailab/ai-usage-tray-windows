@@ -1,0 +1,25 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Restore
+        run: dotnet restore AIUsageTray.sln
+      - name: Build
+        run: dotnet build AIUsageTray.sln -c Release --no-restore
+      - name: Sanitized fixture tests
+        run: dotnet run --project tests/AIUsageTray.Tests/AIUsageTray.Tests.csproj -c Release --no-build
