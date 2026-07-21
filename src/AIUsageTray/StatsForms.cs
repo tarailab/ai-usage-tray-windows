@@ -108,11 +108,11 @@ internal sealed class ClaudeStatsForm : StatsFormBase
                 SizeF size = g.MeasureString(value, valueFont);
                 g.DrawString(value, valueFont, metric.IsAvailable ? text : muted, area.Right - size.Width, y);
                 int barY = y + 21;
-                using var track = new SolidBrush(Color.FromArgb(57, 60, 68));
-                Color accent = !metric.IsAvailable ? Color.FromArgb(92, 95, 105)
-                    : metric.Utilization >= 85 ? Color.FromArgb(239, 93, 88)
-                    : metric.Utilization >= 65 ? Color.FromArgb(242, 170, 71)
-                    : Color.FromArgb(97, 200, 145);
+                using var track = new SolidBrush(Color.FromArgb(91, 62, 54));
+                Color accent = !metric.IsAvailable ? Color.FromArgb(190, 196, 207)
+                    : metric.Utilization >= 85 ? Color.FromArgb(255, 126, 120)
+                    : metric.Utilization >= 65 ? Color.FromArgb(255, 190, 82)
+                    : TrayIconRenderer.NormalAccentColor(UsageProvider.Claude);
                 using var fill = new SolidBrush(accent);
                 g.FillRoundedRectangle(track, new Rectangle(area.Left, barY, area.Width, 7), 3);
                 int usedWidth = metric.IsAvailable ? (int)Math.Round(area.Width * metric.Utilization / 100d) : 0;
@@ -182,9 +182,10 @@ internal sealed class CodexStatsForm : StatsFormBase
                 SizeF size = g.MeasureString(value, valueFont);
                 g.DrawString(value, valueFont, text, area.Right - size.Width, y);
                 int barY = y + 21;
-                using var track = new SolidBrush(Color.FromArgb(54, 62, 77));
-                Color accent = limit.UsedPercent >= 85 ? Color.FromArgb(239, 93, 88)
-                    : limit.UsedPercent >= 65 ? Color.FromArgb(242, 170, 71) : Color.FromArgb(95, 157, 255);
+                using var track = new SolidBrush(Color.FromArgb(36, 62, 57));
+                Color accent = limit.UsedPercent >= 85 ? Color.FromArgb(255, 126, 120)
+                    : limit.UsedPercent >= 65 ? Color.FromArgb(255, 190, 82)
+                    : TrayIconRenderer.NormalAccentColor(UsageProvider.Codex);
                 using var fill = new SolidBrush(accent);
                 g.FillRoundedRectangle(track, new Rectangle(area.Left, barY, area.Width, 7), 3);
                 int usedWidth = (int)Math.Round(area.Width * limit.UsedPercent / 100d);

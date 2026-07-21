@@ -23,3 +23,4 @@ All notable changes are documented here. This project follows semantic versionin
 - A mutually exclusive Claude-only, Codex-only, or Both tray-icon selector.
 - Updates preserve the user's Start with Windows choice; both tray menus refresh their shared state when opened.
 - Distinct high-contrast terracotta Claude and teal Codex tray-icon backgrounds.
+- Matching terracotta Claude and teal Codex usage bars in hover cards and overlays.

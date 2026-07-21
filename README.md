@@ -34,8 +34,8 @@ tray icons**.
 - Two brand-colored tray percentages by default: Claude terracotta and Codex teal;
   choose Claude only, Codex only, or both.
 - A perimeter bar that fills clockwise from 12 o'clock.
-- Claude session, weekly, Fable availability, remaining capacity, and reset estimate.
-- Codex account window, remaining capacity, exact reported reset, and local token activity.
+- Claude session, weekly, Fable availability, remaining capacity, and reset estimate in terracotta.
+- Codex account window, remaining capacity, exact reported reset, and local token activity in teal.
 - Hover cards that stay separated: Codex above Claude.
 - `Ctrl+Alt+C` for Claude and `Ctrl+Alt+O` for Codex overlays.
 - Automatic 30-second local refresh and silent Windows startup.
