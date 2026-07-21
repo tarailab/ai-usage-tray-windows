@@ -1,5 +1,6 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 using AIUsageTray;
 
 string fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures");
@@ -141,7 +142,30 @@ using (Icon errorIcon = TrayIconRenderer.Create(null, ProviderState.Error, Usage
         "Ready, optional, and error tray icons did not render.");
 }
 
-if (args.Contains("--render-docs")) RenderDocumentationImages(claude, codex);
+if (args.Contains("--render-docs"))
+{
+    Exception? renderFailure = null;
+    var renderThread = new Thread(() =>
+    {
+        try
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            RenderDocumentationImages(claude, codex);
+        }
+        catch (Exception ex) { renderFailure = ex; }
+        finally { Application.ExitThread(); }
+    });
+    renderThread.SetApartmentState(ApartmentState.STA);
+    renderThread.Start();
+    renderThread.Join();
+    if (renderFailure is not null)
+    {
+        Console.Error.WriteLine($"FAIL: documentation renderer: {renderFailure}");
+        Environment.ExitCode = 1;
+        return;
+    }
+}
 Console.WriteLine("PASS: fixtures, provider-state matrix, custom paths, reset fallback, icons, and metadata");
 
 static void Assert(bool condition, string message)
@@ -196,9 +220,20 @@ static void RenderDocumentationImages(ClaudeSnapshot claude, CodexSnapshot codex
         brandGraphics.DrawString(label, font, brush, (64 - labelSize.Width) / 2f, (64 - labelSize.Height) / 2f - 2);
     }
     IntPtr iconHandle = brand.GetHicon();
-    using (Icon temporary = Icon.FromHandle(iconHandle))
-    using (Icon applicationIcon = (Icon)temporary.Clone())
-    using (var stream = File.Create(Path.Combine(repository, "src", "AIUsageTray", "AIUsageTray.ico")))
+    try
+    {
+        using Icon temporary = Icon.FromHandle(iconHandle);
+        using Icon applicationIcon = (Icon)temporary.Clone();
+        using var stream = File.Create(Path.Combine(repository, "src", "AIUsageTray", "AIUsageTray.ico"));
         applicationIcon.Save(stream);
+    }
+    finally { NativeMethods.DestroyIcon(iconHandle); }
     Console.WriteLine($"RENDER: {output}");
+}
+
+internal static class NativeMethods
+{
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool DestroyIcon(IntPtr handle);
 }
