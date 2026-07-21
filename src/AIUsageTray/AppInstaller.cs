@@ -23,9 +23,32 @@ internal static class AppInstaller
         Directory.CreateDirectory(DataDirectory);
         string source = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot locate the running app.");
         if (!Path.GetFullPath(source).Equals(Path.GetFullPath(InstalledExe), StringComparison.OrdinalIgnoreCase))
+        {
+            StopInstalledCopyForUpdate();
             File.Copy(source, InstalledExe, true);
+        }
         SetRunAtStartup(true);
         return InstalledExe;
+    }
+
+    private static void StopInstalledCopyForUpdate()
+    {
+        foreach (Process process in Process.GetProcessesByName("AIUsageTray"))
+        {
+            using (process)
+            {
+                try
+                {
+                    string? path = process.MainModule?.FileName;
+                    if (path is null || !Path.GetFullPath(path).Equals(Path.GetFullPath(InstalledExe),
+                            StringComparison.OrdinalIgnoreCase)) continue;
+                    process.Kill();
+                    if (!process.WaitForExit(5000))
+                        throw new IOException("The installed copy did not close in time. Exit it from the tray and try again.");
+                }
+                catch (InvalidOperationException) { }
+            }
+        }
     }
 
     internal static bool IsRunAtStartupEnabled()

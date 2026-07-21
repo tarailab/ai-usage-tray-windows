@@ -9,7 +9,7 @@ internal static class TrayIconRenderer
 {
     [DllImport("user32.dll", CharSet = CharSet.Auto)] private static extern bool DestroyIcon(IntPtr handle);
 
-    internal static Icon Create(double? percent, bool error, UsageProvider provider)
+    internal static Icon Create(double? percent, ProviderState state, UsageProvider provider)
     {
         using var bitmap = new Bitmap(64, 64);
         using Graphics g = Graphics.FromImage(bitmap);
@@ -18,7 +18,8 @@ internal static class TrayIconRenderer
         Color normal = provider == UsageProvider.Claude
             ? Color.FromArgb(97, 200, 145)
             : Color.FromArgb(95, 157, 255);
-        Color accent = error || percent is null ? Color.FromArgb(122, 128, 140)
+        Color accent = state is ProviderState.Error or ProviderState.Waiting or ProviderState.NotDetected ||
+                       state == ProviderState.Stale || percent is null ? Color.FromArgb(122, 128, 140)
             : percent >= 85 ? Color.FromArgb(239, 93, 88)
             : percent >= 65 ? Color.FromArgb(242, 170, 71)
             : normal;
@@ -33,8 +34,10 @@ internal static class TrayIconRenderer
         using var progress = new Pen(accent, 5) { StartCap = LineCap.Square, EndCap = LineCap.Square };
         g.FillRectangle(fill, 0, 0, 64, 64);
         DrawSquareProgress(g, track, 100);
-        DrawSquareProgress(g, progress, percent is null || error ? 0 : Math.Clamp(percent.Value, 0, 100));
-        string text = error ? "!" : percent is null ? "…" : Math.Round(percent.Value).ToString("0");
+        DrawSquareProgress(g, progress, percent is null || state is ProviderState.Error or
+            ProviderState.Waiting or ProviderState.NotDetected ? 0 : Math.Clamp(percent.Value, 0, 100));
+        string text = state == ProviderState.Error ? "!"
+            : percent is null ? "–" : Math.Round(percent.Value).ToString("0");
         float fontSize = text.Length >= 3 ? 25 : text.Length == 2 ? 34 : 41;
         using var font = new Font("Arial Narrow", fontSize, FontStyle.Bold, GraphicsUnit.Pixel);
         using var brush = new SolidBrush(Color.White);

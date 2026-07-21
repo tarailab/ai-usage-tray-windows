@@ -6,18 +6,29 @@ namespace AIUsageTray;
 
 internal static class CodexUsageReader
 {
-    internal static string DefaultSessionsRoot => Path.Combine(
-        Environment.GetEnvironmentVariable("USERPROFILE")
-            ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex", "sessions");
+    internal static string DefaultSessionsRoot => ProviderDetection.ResolveCodexLocation().SessionsRoot;
 
-    internal static CodexSnapshot Read(string? sessionsRoot = null, DateTimeOffset? nowOverride = null)
+    internal static CodexSnapshot Read(string? sessionsRoot = null, DateTimeOffset? nowOverride = null,
+        bool? installationDetectedOverride = null)
     {
         DateTimeOffset now = nowOverride ?? DateTimeOffset.Now;
-        string root = sessionsRoot ?? DefaultSessionsRoot;
         try
         {
-            if (!Directory.Exists(root)) return new([], 0, 0, null, null, null, null, now,
-                "No local Codex sessions found. Open Codex and use it once.");
+            CodexLocation location = sessionsRoot is null
+                ? ProviderDetection.ResolveCodexLocation()
+                : new(Path.GetDirectoryName(sessionsRoot) ?? sessionsRoot, Path.GetFullPath(sessionsRoot), false);
+            string root = location.SessionsRoot;
+            bool detected = installationDetectedOverride ?? ProviderDetection.DetectCodex(location);
+            if (location.IsCustom && !Directory.Exists(location.Home))
+                return Unavailable(now, null, ProviderState.Error, "Configured CODEX_HOME was not found",
+                    $"Create the configured folder or correct CODEX_HOME: {location.Home}", location.Home,
+                    "CODEX_HOME must point to an existing directory.");
+            if (!Directory.Exists(root))
+                return detected
+                    ? Unavailable(now, null, ProviderState.Waiting, "Codex detected — waiting for a session",
+                        "Open Codex and use it once. This icon will update automatically.", location.Home)
+                    : Unavailable(now, null, ProviderState.NotDetected, "Codex not detected (optional)",
+                        "Install or open Codex to activate this icon. Claude can still work by itself.", location.Home);
 
             IEnumerable<string> files = Directory.EnumerateFiles(root, "*.jsonl", SearchOption.AllDirectories)
                 .OrderByDescending(File.GetLastWriteTimeUtc).Take(12);
@@ -32,19 +43,41 @@ internal static class CodexUsageReader
                     source = file;
                 }
             }
-            if (newest is null) return new([], 0, 0, null, null, null, null, now,
-                "No Codex usage event found yet. Use Codex once, then refresh.");
+            if (newest is null)
+                return Unavailable(now, null, ProviderState.Waiting, "Codex sessions found — no usage event yet",
+                    "Use Codex once, then choose Refresh now.", location.Home);
 
             var limits = new List<CodexLimit>();
             AddLimit(limits, newest.Primary, "Primary");
             AddLimit(limits, newest.Secondary, "Secondary");
             AddLimit(limits, newest.Individual, "Individual");
+            if (limits.Count == 0)
+                return new([], newest.TotalTokens, newest.LastTurnTokens, newest.ContextWindow,
+                    newest.PlanType, newest.Timestamp, source, now, null,
+                    new(ProviderState.Waiting, "Codex is active — no account limit reported",
+                        "Token activity is available, but this Codex event has no rate-limit window.", location.Home));
+
+            bool stale = limits.All(x => x.ResetsAt is not null && x.ResetsAt <= now) ||
+                         (limits.All(x => x.ResetsAt is null) && now - newest.Timestamp > TimeSpan.FromHours(24));
+            ProviderStatus status = stale
+                ? new(ProviderState.Stale, "Codex data is stale",
+                    "Use Codex once to record a current rate-limit event.", location.Home)
+                : ProviderStatus.Ready(location.Home);
             return new(limits, newest.TotalTokens, newest.LastTurnTokens, newest.ContextWindow,
-                newest.PlanType, newest.Timestamp, source, now,
-                limits.Count == 0 ? "The latest Codex event has no active rate-limit window." : null);
+                newest.PlanType, newest.Timestamp, source, now, null, status);
         }
-        catch (Exception ex) { return new([], 0, 0, null, null, null, null, now, ex.Message); }
+        catch (Exception ex)
+        {
+            return Unavailable(now, null, ProviderState.Error, "Codex usage data could not be read",
+                "Refresh once. If this persists, check CODEX_HOME or report the error on GitHub.",
+                null, ex.Message);
+        }
     }
+
+    private static CodexSnapshot Unavailable(DateTimeOffset now, string? source, ProviderState state,
+        string label, string guidance, string? dataRoot, string? error = null) =>
+        new([], 0, 0, null, null, null, source, now, error,
+            new(state, label, guidance, dataRoot));
 
     private static void AddLimit(List<CodexLimit> limits, LimitData? data, string fallback)
     {

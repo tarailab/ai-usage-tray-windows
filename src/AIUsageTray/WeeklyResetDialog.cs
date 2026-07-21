@@ -40,8 +40,13 @@ internal sealed class WeeklyResetDialog : Form
         var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(297, 137), Size = new Size(75, 30) };
         save.Click += (_, _) =>
         {
-            Result = day.SelectedIndex == 0 ? new AppSettings()
-                : new AppSettings((DayOfWeek)(day.SelectedIndex - 1), time.Value.TimeOfDay);
+            Result = day.SelectedIndex == 0
+                ? current with { ClaudeWeeklyResetDay = null, ClaudeWeeklyResetTime = null }
+                : current with
+                {
+                    ClaudeWeeklyResetDay = (DayOfWeek)(day.SelectedIndex - 1),
+                    ClaudeWeeklyResetTime = time.Value.TimeOfDay
+                };
         };
         AcceptButton = save; CancelButton = cancel;
         Controls.AddRange([explanation, day, time, save, cancel]);

@@ -17,6 +17,9 @@ API key, browser login, cookie access, telemetry, or background web requests.
 3. Choose **Yes** when it asks to install.
 4. Look for two square percentage icons beside the Windows clock.
 
+To update later, download the newest release and double-click it. The installer safely
+closes and replaces the running copy, then starts the new version.
+
 No administrator permission is needed. If Windows SmartScreen appears, choose
 **More info → Run anyway**. Releases are currently unsigned; the source and SHA-256
 checksum are public so the download can be verified.
@@ -36,6 +39,25 @@ tray icons**.
 - Automatic 30-second local refresh and silent Windows startup.
 - One-click uninstall from either tray menu.
 
+## What appears on different setups
+
+Both icons remain visible so their meaning never changes and a newly installed provider
+can activate automatically.
+
+| What is on this PC | Claude icon | Codex icon |
+|---|---|---|
+| Both have local usage data | Percentage | Percentage |
+| Only Claude has data | Percentage | Gray `–` and “Codex not detected (optional)” |
+| Only Codex has data | Gray `–` and Claude guidance | Percentage |
+| Neither has data | Two gray `–` icons plus a one-time setup explanation |
+| Data exists but cannot be read | `!` with repair guidance | `!` with repair guidance |
+| Data is old | Last percentage with a gray perimeter and “Stale” in the card | Same |
+
+Claude Code by itself does not currently expose the safe local percentage history this
+tool needs. If Claude Code is detected without Claude Desktop, the Claude card explains
+that limitation; Codex monitoring continues normally. The app never reuses a Claude login
+token to work around it.
+
 ![Claude usage overlay](docs/images/claude-overlay.png)
 
 ![Codex usage overlay](docs/images/codex-overlay.png)
@@ -54,6 +76,20 @@ AI Usage Tray is intentionally less invasive than monitors that reuse login toke
 The Codex reader scans the tail of recent local session files to find the newest
 structured `token_count` event. Other event contents are not parsed or stored.
 See [SECURITY.md](SECURITY.md) for the full boundary.
+
+## Files and path detection
+
+- App: `%LOCALAPPDATA%\Programs\AIUsageTray\AIUsageTray.exe`
+- Settings: `%LOCALAPPDATA%\AIUsageTray\settings.json`
+- Startup: the current user's Windows `Run` entry; no service, scheduled task, or admin rights
+- Claude: the newest supported Claude Desktop history in Roaming AppData or its Windows app package
+- Codex: `%CODEX_HOME%\sessions` when `CODEX_HOME` is configured, otherwise `%USERPROFILE%\.codex\sessions`
+
+`CODEX_HOME` is read from the process, user, and machine environment in that order.
+An explicitly configured but missing directory is shown as a configuration error instead
+of silently reading the wrong account. Portable mode uses the same provider detection;
+settings are still stored in Local AppData if you change them. This follows the
+[official Codex state-directory behavior](https://developers.openai.com/codex/codex-manual.md).
 
 ## Understanding the numbers
 
@@ -81,7 +117,8 @@ unrecognized data is shown explicitly.
 | Right-click | Settings and actions | Settings and actions |
 
 Press `Esc` or click **×** to close an overlay. The `@tarailab` handle opens this
-repository only when clicked.
+repository only when clicked. Choose **Detection details…** to see the exact state,
+data folder, source file, last check, and non-sensitive technical error if there is one.
 
 ## Uninstall
 

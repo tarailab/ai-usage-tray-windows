@@ -11,3 +11,9 @@ All notable changes are documented here. This project follows semantic versionin
 - Local-only, credential-free data readers with 30-second refresh.
 - Optional per-user Claude weekly reset fallback.
 - Per-user installation, silent startup, and one-click uninstall.
+- Explicit ready, stale, waiting, not-detected, and error states.
+- Calm gray optional icons for one-provider and no-provider setups.
+- One-time guidance when neither provider has local usage data.
+- Official `CODEX_HOME` resolution before the default `.codex` path.
+- Detected-path details in menus and source-folder actions.
+- Safe replacement of a running installed copy during updates.

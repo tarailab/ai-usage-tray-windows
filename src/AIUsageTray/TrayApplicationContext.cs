@@ -12,6 +12,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly CodexStatsForm codexHover = new(false);
     private readonly CodexStatsForm codexOverlay = new(true);
     private readonly HotkeyWindow hotkeys = new();
+    private readonly ToolStripMenuItem claudeStatusItem = new() { Enabled = false };
+    private readonly ToolStripMenuItem codexStatusItem = new() { Enabled = false };
     private readonly System.Windows.Forms.Timer refreshTimer = new() { Interval = 30_000 };
     private readonly System.Windows.Forms.Timer hoverTimer = new() { Interval = 500 };
     private ClaudeSnapshot claude = ClaudeSnapshot.Empty("Waiting for Claude usage data…");
@@ -25,21 +27,21 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     internal TrayApplicationContext()
     {
-        claudeGeneratedIcon = TrayIconRenderer.Create(null, false, UsageProvider.Claude);
-        codexGeneratedIcon = TrayIconRenderer.Create(null, false, UsageProvider.Codex);
+        claudeGeneratedIcon = TrayIconRenderer.Create(null, ProviderState.Waiting, UsageProvider.Claude);
+        codexGeneratedIcon = TrayIconRenderer.Create(null, ProviderState.Waiting, UsageProvider.Codex);
         claudeIcon = new NotifyIcon
         {
             Icon = claudeGeneratedIcon,
             Text = string.Empty,
             Visible = true,
-            ContextMenuStrip = BuildMenu(UsageProvider.Claude)
+            ContextMenuStrip = BuildMenu(UsageProvider.Claude, claudeStatusItem)
         };
         codexIcon = new NotifyIcon
         {
             Icon = codexGeneratedIcon,
             Text = string.Empty,
             Visible = true,
-            ContextMenuStrip = BuildMenu(UsageProvider.Codex)
+            ContextMenuStrip = BuildMenu(UsageProvider.Codex, codexStatusItem)
         };
         claudeIcon.DoubleClick += (_, _) => ToggleClaudeOverlay();
         codexIcon.DoubleClick += (_, _) => ToggleCodexOverlay();
@@ -67,9 +69,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _ = RefreshAsync();
     }
 
-    private ContextMenuStrip BuildMenu(UsageProvider provider)
+    private ContextMenuStrip BuildMenu(UsageProvider provider, ToolStripMenuItem statusItem)
     {
         var menu = new ContextMenuStrip();
+        statusItem.Text = provider == UsageProvider.Claude ? "Claude: checking…" : "Codex: checking…";
+        menu.Items.Add(statusItem);
+        menu.Items.Add(new ToolStripSeparator());
         string shortcut = provider == UsageProvider.Claude ? "Ctrl+Alt+C" : "Ctrl+Alt+O";
         menu.Items.Add($"Show / hide overlay    {shortcut}", null, (_, _) =>
         {
@@ -96,6 +101,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         menu.Items.Add(startup);
         menu.Items.Add(provider == UsageProvider.Claude ? "Open Claude usage folder" : "Open Codex sessions folder",
             null, (_, _) => OpenSourceFolder(provider));
+        menu.Items.Add("Detection details…", null, (_, _) => ShowDetectionDetails(provider));
         menu.Items.Add("GitHub · @tarailab", null, (_, _) => AppInstaller.OpenGitHub());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("About and privacy", null, (_, _) => ShowAbout());
@@ -126,14 +132,32 @@ internal sealed class TrayApplicationContext : ApplicationContext
         double? claudePercent = claude.Metrics.FirstOrDefault(x => x.Key == "five_hour")?.Utilization;
         double? codexPercent = codex.Limits.FirstOrDefault()?.UsedPercent;
         claudeGeneratedIcon?.Dispose(); codexGeneratedIcon?.Dispose();
-        claudeGeneratedIcon = TrayIconRenderer.Create(claudePercent, claude.Error is not null, UsageProvider.Claude);
-        codexGeneratedIcon = TrayIconRenderer.Create(codexPercent, codex.Error is not null, UsageProvider.Codex);
+        claudeGeneratedIcon = TrayIconRenderer.Create(claudePercent, claude.Status.State, UsageProvider.Claude);
+        codexGeneratedIcon = TrayIconRenderer.Create(codexPercent, codex.Status.State, UsageProvider.Codex);
         claudeIcon.Icon = claudeGeneratedIcon; codexIcon.Icon = codexGeneratedIcon;
         claudeIcon.Text = string.Empty; codexIcon.Text = string.Empty;
+        claudeStatusItem.Text = $"Claude: {claude.Status.Label}";
+        codexStatusItem.Text = $"Codex: {codex.Status.Label}";
         claudeHover.UpdateSnapshot(claude); claudeOverlay.UpdateSnapshot(claude);
         codexHover.UpdateSnapshot(codex); codexOverlay.UpdateSnapshot(codex);
         if (claudeOverlay.Visible) PlaceClaude(claudeOverlay, true);
         if (codexOverlay.Visible) PlaceCodex(codexOverlay, claudeOverlay.Height, true);
+        ShowNoProvidersHelpOnce();
+    }
+
+    private void ShowNoProvidersHelpOnce()
+    {
+        if (settings.NoProvidersHelpShown || claude.Status.HasUsableData || codex.Status.HasUsableData) return;
+        settings = settings with { NoProvidersHelpShown = true };
+        try { settings.Save(); }
+        catch { /* The one-time explanation should not prevent monitoring. */ }
+        MessageBox.Show(
+            "AI Usage Tray is running, but neither provider has local usage data yet.\n\n" +
+            "That is okay — Claude and Codex are both optional. Open Claude Desktop's Usage screen, " +
+            "or open Codex and use it once. " +
+            "Its gray dash icon will turn into a percentage automatically.\n\n" +
+            "Right-click either icon to see its exact detection status.",
+            Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void ShowClaudeHover() { claudeHover.UpdateSnapshot(claude); PlaceClaude(claudeHover, false); }
@@ -180,8 +204,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private void OpenSourceFolder(UsageProvider provider)
     {
         string? folder = provider == UsageProvider.Claude
-            ? Path.GetDirectoryName(claude.SourcePath)
-            : CodexUsageReader.DefaultSessionsRoot;
+            ? claude.Status.DataRoot
+            : codex.Status.DataRoot;
         if (folder is null || !Directory.Exists(folder))
         {
             MessageBox.Show("The local data folder has not been created yet. Open the corresponding app and use it once.",
@@ -189,6 +213,23 @@ internal sealed class TrayApplicationContext : ApplicationContext
             return;
         }
         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+    }
+
+    private void ShowDetectionDetails(UsageProvider provider)
+    {
+        ProviderStatus status = provider == UsageProvider.Claude ? claude.Status : codex.Status;
+        string? source = provider == UsageProvider.Claude ? claude.SourcePath : codex.SourcePath;
+        DateTimeOffset checkedAt = provider == UsageProvider.Claude ? claude.CheckedAt : codex.CheckedAt;
+        string? error = provider == UsageProvider.Claude ? claude.Error : codex.Error;
+        string name = provider == UsageProvider.Claude ? "Claude" : "Codex";
+        MessageBox.Show(
+            $"State: {status.Label}\n\n" +
+            $"Data folder: {status.DataRoot ?? "Not found yet"}\n" +
+            $"Source file: {source ?? "Not found yet"}\n" +
+            $"Last check: {checkedAt.LocalDateTime:G}\n\n" +
+            $"{status.Guidance}" + (error is null ? string.Empty : $"\n\nTechnical detail: {error}"),
+            $"{name} detection details", MessageBoxButtons.OK,
+            status.State == ProviderState.Error ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
     }
 
     private static void ShowAbout() => MessageBox.Show(

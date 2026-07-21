@@ -1,5 +1,23 @@
 namespace AIUsageTray;
 
+internal enum ProviderState
+{
+    Ready,
+    Stale,
+    Waiting,
+    NotDetected,
+    Error
+}
+
+internal sealed record ProviderStatus(ProviderState State, string Label, string Guidance,
+    string? DataRoot = null)
+{
+    internal bool HasUsableData => State is ProviderState.Ready or ProviderState.Stale;
+
+    internal static ProviderStatus Ready(string? dataRoot) =>
+        new(ProviderState.Ready, "Ready", "Local usage data is available.", dataRoot);
+}
+
 internal sealed record ClaudeMetric(string Key, string Label, double Utilization,
     DateTimeOffset ObservedAt, DateTimeOffset? ResetAt, bool ResetIsFallback = false)
 {
@@ -8,9 +26,10 @@ internal sealed record ClaudeMetric(string Key, string Label, double Utilization
 }
 
 internal sealed record ClaudeSnapshot(IReadOnlyList<ClaudeMetric> Metrics, string? SourcePath,
-    DateTimeOffset CheckedAt, string? Error)
+    DateTimeOffset CheckedAt, string? Error, ProviderStatus Status)
 {
-    internal static ClaudeSnapshot Empty(string error) => new([], null, DateTimeOffset.Now, error);
+    internal static ClaudeSnapshot Empty(string message) => new([], null, DateTimeOffset.Now, null,
+        new(ProviderState.Waiting, "Checking Claude…", message));
 }
 
 internal sealed record CodexLimit(string Label, double UsedPercent, int WindowMinutes, DateTimeOffset? ResetsAt)
@@ -20,16 +39,17 @@ internal sealed record CodexLimit(string Label, double UsedPercent, int WindowMi
 
 internal sealed record CodexSnapshot(IReadOnlyList<CodexLimit> Limits, long TotalTokens, long LastTurnTokens,
     long? ContextWindow, string? PlanType, DateTimeOffset? ObservedAt, string? SourcePath,
-    DateTimeOffset CheckedAt, string? Error)
+    DateTimeOffset CheckedAt, string? Error, ProviderStatus Status)
 {
-    internal static CodexSnapshot Empty(string error) => new([], 0, 0, null, null, null, null, DateTimeOffset.Now, error);
+    internal static CodexSnapshot Empty(string message) => new([], 0, 0, null, null, null, null,
+        DateTimeOffset.Now, null, new(ProviderState.Waiting, "Checking Codex…", message));
 }
 
 internal static class TimeFormatting
 {
-    internal static string Age(DateTimeOffset time)
+    internal static string Age(DateTimeOffset time, DateTimeOffset? nowOverride = null)
     {
-        TimeSpan age = DateTimeOffset.Now - time;
+        TimeSpan age = (nowOverride ?? DateTimeOffset.Now) - time;
         if (age < TimeSpan.Zero) age = TimeSpan.Zero;
         if (age.TotalSeconds < 60) return "just now";
         if (age.TotalMinutes < 60) return $"{Math.Floor(age.TotalMinutes):0}m ago";

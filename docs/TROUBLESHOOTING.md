@@ -6,14 +6,32 @@ Click the **^** arrow beside the Windows clock. If the icons are there, drag the
 onto the taskbar. You can also open **Settings → Personalization → Taskbar → Other
 system tray icons** and enable AI Usage Tray.
 
-## An icon shows `!`
+## An icon shows a gray `–`
 
-Open and use the corresponding app once:
+This is a normal optional/not-ready state. Right-click the icon to see which case
+was detected:
 
-- For Claude, open Claude Desktop and confirm it is signed in.
-- For Codex, start or continue any Codex task so a local usage event is written.
+- **Not detected:** that provider is optional; the other icon still works.
+- **Waiting:** open the detected app and use it once.
+- **Claude Code detected — no percentage cache:** open Claude Desktop and its Usage
+  screen. The monitor intentionally does not reuse Claude Code login credentials.
 
 Then right-click either usage icon and choose **Refresh now**.
+
+## An icon shows `!`
+
+This is reserved for a real read or configuration error. Hover over the icon or
+right-click it to see the exact status. Common causes are a `CODEX_HOME` value that
+points to a missing directory or a vendor update that changed a local file format.
+Refresh once; if the message remains, report it using the GitHub bug form without
+attaching private session logs.
+
+## Codex uses a custom folder
+
+The monitor follows `CODEX_HOME` from the process, user, or machine environment,
+then reads its `sessions` subfolder. If `CODEX_HOME` is not configured, it uses
+`%USERPROFILE%\.codex\sessions`. Restart AI Usage Tray after changing an environment
+variable so the new value is inherited and detected.
 
 ## Fable says “not available locally”
 

@@ -2,7 +2,8 @@ using System.Text.Json;
 
 namespace AIUsageTray;
 
-internal sealed record AppSettings(DayOfWeek? ClaudeWeeklyResetDay = null, TimeSpan? ClaudeWeeklyResetTime = null)
+internal sealed record AppSettings(DayOfWeek? ClaudeWeeklyResetDay = null,
+    TimeSpan? ClaudeWeeklyResetTime = null, bool NoProvidersHelpShown = false)
 {
     internal static string SettingsPath => Path.Combine(AppInstaller.DataDirectory, "settings.json");
 

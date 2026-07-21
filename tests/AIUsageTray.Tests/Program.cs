@@ -5,11 +5,15 @@ using AIUsageTray;
 string fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures");
 string claudeFixture = Path.Combine(fixtures, "claude-plan-usage-history.json");
 string codexFixture = Path.Combine(fixtures, "codex-sessions");
-var now = new DateTimeOffset(2026, 7, 21, 12, 0, 0, TimeSpan.FromHours(3));
+var now = new DateTimeOffset(2026, 7, 21, 13, 10, 0, TimeSpan.FromHours(3));
 var settings = new AppSettings(DayOfWeek.Wednesday, new TimeSpan(21, 59, 0));
 
 ClaudeSnapshot claude = ClaudeUsageReader.Read(settings, claudeFixture, now);
 Assert(claude.Error is null, $"Claude fixture error: {claude.Error}");
+Assert(claude.Status.State == ProviderState.Ready, "Current Claude fixture should be ready.");
+ClaudeSnapshot staleClaude = ClaudeUsageReader.Read(settings, claudeFixture, now.AddHours(1));
+Assert(staleClaude.Status.State == ProviderState.Stale && staleClaude.Metrics.Count == claude.Metrics.Count,
+    "Old Claude data should be classified as stale while retaining its percentages.");
 ClaudeMetric fiveHour = claude.Metrics.Single(x => x.Key == "five_hour");
 ClaudeMetric weekly = claude.Metrics.Single(x => x.Key == "seven_day");
 ClaudeMetric fable = claude.Metrics.Single(x => x.Key == "fable");
@@ -25,6 +29,7 @@ Assert(noFallback.Metrics.Single(x => x.Key == "seven_day").ResetAt is null,
 
 CodexSnapshot codex = CodexUsageReader.Read(codexFixture, now);
 Assert(codex.Error is null, $"Codex fixture error: {codex.Error}");
+Assert(codex.Status.State == ProviderState.Ready, "Current Codex fixture should be ready.");
 Assert(codex.Limits.Count == 1 && Math.Abs(codex.Limits[0].UsedPercent - 12.5) < 0.001,
     "Codex rate limit was not parsed.");
 Assert(codex.TotalTokens == 125000 && codex.LastTurnTokens == 9000,
@@ -42,20 +47,91 @@ try
     CodexSnapshot behindLargeLine = CodexUsageReader.Read(temporaryRoot, now);
     Assert(behindLargeLine.Limits.Count == 1 && behindLargeLine.TotalTokens == 125000,
         "Reverse scanner did not find usage before a large non-usage event.");
+
+    string missingClaudePath = Path.Combine(temporaryRoot, "missing-claude.json");
+    ClaudeSnapshot noClaude = ClaudeUsageReader.Read(settings, missingClaudePath, now,
+        new ClaudeInstallationEvidence(false, false));
+    Assert(noClaude.Status.State == ProviderState.NotDetected && noClaude.Error is null,
+        "A missing optional Claude installation must be calm, not an error.");
+    ClaudeSnapshot codeOnly = ClaudeUsageReader.Read(settings, missingClaudePath, now,
+        new ClaudeInstallationEvidence(false, true));
+    Assert(codeOnly.Status.State == ProviderState.Waiting && codeOnly.Status.Label.Contains("Claude Code"),
+        "Claude Code-only detection should explain the Desktop percentage boundary.");
+    ClaudeSnapshot desktopWaiting = ClaudeUsageReader.Read(settings, missingClaudePath, now,
+        new ClaudeInstallationEvidence(true, false));
+    Assert(desktopWaiting.Status.State == ProviderState.Waiting,
+        "Claude Desktop without a cache should wait for first usage.");
+
+    string corruptClaudePath = Path.Combine(temporaryRoot, "corrupt-claude.json");
+    File.WriteAllText(corruptClaudePath, "{not-json");
+    ClaudeSnapshot corruptClaude = ClaudeUsageReader.Read(settings, corruptClaudePath, now,
+        new ClaudeInstallationEvidence(true, false));
+    Assert(corruptClaude.Status.State == ProviderState.Error && corruptClaude.Error is not null,
+        "Corrupt Claude data should be the exceptional exclamation state.");
+    string unknownClaudePath = Path.Combine(temporaryRoot, "unknown-claude.json");
+    File.WriteAllText(unknownClaudePath,
+        "{\"samples\":[{\"t\":1784628060000,\"org\":\"fixture\",\"u\":{\"future_key\":1}}]}");
+    ClaudeSnapshot unknownClaude = ClaudeUsageReader.Read(settings, unknownClaudePath, now,
+        new ClaudeInstallationEvidence(true, false));
+    Assert(unknownClaude.Status.State == ProviderState.Error,
+        "A Claude cache with no recognized percentage must not crash or pretend to be ready.");
+
+    string missingCodexRoot = Path.Combine(temporaryRoot, "missing-codex", "sessions");
+    CodexSnapshot noCodex = CodexUsageReader.Read(missingCodexRoot, now, false);
+    Assert(noCodex.Status.State == ProviderState.NotDetected && noCodex.Error is null,
+        "A missing optional Codex installation must be calm, not an error.");
+    CodexSnapshot codexWaiting = CodexUsageReader.Read(missingCodexRoot, now, true);
+    Assert(codexWaiting.Status.State == ProviderState.Waiting,
+        "Detected Codex without sessions should wait for first usage.");
+    CodexSnapshot brokenCodexPath = CodexUsageReader.Read("\0", now, true);
+    Assert(brokenCodexPath.Status.State == ProviderState.Error && brokenCodexPath.Error is not null,
+        "An invalid Codex data path should be the exceptional exclamation state.");
+
+    string customHome = Path.Combine(temporaryRoot, "custom codex home");
+    CodexLocation customLocation = ProviderDetection.ResolveCodexLocationFromValues($"\"{customHome}\"", "ignored");
+    Assert(customLocation.IsCustom && customLocation.Home == Path.GetFullPath(customHome) &&
+           customLocation.SessionsRoot == Path.Combine(Path.GetFullPath(customHome), "sessions"),
+        "CODEX_HOME should accept quoted paths and resolve its sessions directory.");
+    CodexLocation defaultLocation = ProviderDetection.ResolveCodexLocationFromValues(null, temporaryRoot);
+    Assert(!defaultLocation.IsCustom && defaultLocation.Home == Path.Combine(temporaryRoot, ".codex"),
+        "Codex should fall back to the current Windows profile only when CODEX_HOME is absent.");
+    string? previousCodexHome = Environment.GetEnvironmentVariable("CODEX_HOME", EnvironmentVariableTarget.Process);
+    try
+    {
+        Environment.SetEnvironmentVariable("CODEX_HOME", customHome, EnvironmentVariableTarget.Process);
+        CodexSnapshot missingCustomHome = CodexUsageReader.Read(null, now, false);
+        Assert(missingCustomHome.Status.State == ProviderState.Error &&
+               missingCustomHome.Status.Label.Contains("CODEX_HOME"),
+            "An explicitly configured missing CODEX_HOME must not silently fall back.");
+    }
+    finally
+    {
+        Environment.SetEnvironmentVariable("CODEX_HOME", previousCodexHome, EnvironmentVariableTarget.Process);
+    }
+
+    Assert(noClaude.Status.State == ProviderState.NotDetected && noCodex.Status.State == ProviderState.NotDetected,
+        "The neither-provider matrix should keep both providers optional.");
+    Assert(claude.Status.HasUsableData && !noCodex.Status.HasUsableData,
+        "Claude-only state should retain Claude data and a calm Codex placeholder.");
+    Assert(!noClaude.Status.HasUsableData && codex.Status.HasUsableData,
+        "Codex-only state should retain Codex data and a calm Claude placeholder.");
 }
 finally
 {
     if (Directory.Exists(temporaryRoot)) Directory.Delete(temporaryRoot, true);
 }
 
-using (Icon claudeIcon = TrayIconRenderer.Create(42, false, UsageProvider.Claude))
-using (Icon codexIcon = TrayIconRenderer.Create(12.5, false, UsageProvider.Codex))
+using (Icon claudeIcon = TrayIconRenderer.Create(42, ProviderState.Ready, UsageProvider.Claude))
+using (Icon codexIcon = TrayIconRenderer.Create(12.5, ProviderState.Ready, UsageProvider.Codex))
+using (Icon missingIcon = TrayIconRenderer.Create(null, ProviderState.NotDetected, UsageProvider.Codex))
+using (Icon errorIcon = TrayIconRenderer.Create(null, ProviderState.Error, UsageProvider.Claude))
 {
-    Assert(claudeIcon.Width > 0 && codexIcon.Width > 0, "Tray icons did not render.");
+    Assert(claudeIcon.Width > 0 && codexIcon.Width > 0 && missingIcon.Width > 0 && errorIcon.Width > 0,
+        "Ready, optional, and error tray icons did not render.");
 }
 
 if (args.Contains("--render-docs")) RenderDocumentationImages(claude, codex);
-Console.WriteLine("PASS: sanitized Claude and Codex fixtures, reset fallback, icons, and metadata");
+Console.WriteLine("PASS: fixtures, provider-state matrix, custom paths, reset fallback, icons, and metadata");
 
 static void Assert(bool condition, string message)
 {
@@ -85,8 +161,8 @@ static void RenderDocumentationImages(ClaudeSnapshot claude, CodexSnapshot codex
     using Graphics g = Graphics.FromImage(icons);
     g.Clear(Color.FromArgb(245, 246, 248));
     g.InterpolationMode = InterpolationMode.NearestNeighbor;
-    using Icon claudeIcon = TrayIconRenderer.Create(42, false, UsageProvider.Claude);
-    using Icon codexIcon = TrayIconRenderer.Create(13, false, UsageProvider.Codex);
+    using Icon claudeIcon = TrayIconRenderer.Create(42, ProviderState.Ready, UsageProvider.Claude);
+    using Icon codexIcon = TrayIconRenderer.Create(13, ProviderState.Ready, UsageProvider.Codex);
     using Bitmap claudeBitmap = claudeIcon.ToBitmap();
     using Bitmap codexBitmap = codexIcon.ToBitmap();
     g.DrawImage(claudeBitmap, new Rectangle(4, 4, 64, 64));

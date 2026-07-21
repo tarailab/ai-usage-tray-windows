@@ -19,15 +19,25 @@ internal static class ClaudeUsageReader
     ];
 
     internal static ClaudeSnapshot Read(AppSettings settings, string? historyPath = null,
-        DateTimeOffset? nowOverride = null)
+        DateTimeOffset? nowOverride = null, ClaudeInstallationEvidence? evidenceOverride = null)
     {
         DateTimeOffset now = nowOverride ?? DateTimeOffset.Now;
         try
         {
             string? path = historyPath ?? FindNewestHistoryFile();
             if (path is null || !File.Exists(path))
-                return new([], path, now,
-                    "No Claude Desktop usage cache found. Open Claude Desktop and keep it signed in.");
+            {
+                ClaudeInstallationEvidence evidence = evidenceOverride ?? ProviderDetection.DetectClaude();
+                string? root = path is null ? null : Path.GetDirectoryName(path);
+                if (evidence.Desktop)
+                    return Unavailable(now, path, ProviderState.Waiting, "Claude detected — waiting for usage data",
+                        "Open Claude Desktop and its Usage screen once. This icon will update automatically.", root);
+                if (evidence.Code)
+                    return Unavailable(now, path, ProviderState.Waiting, "Claude Code detected — no percentage cache",
+                        "The safe local percentages come from Claude Desktop. No login token is reused.", root);
+                return Unavailable(now, path, ProviderState.NotDetected, "Claude not detected (optional)",
+                    "Install or open Claude Desktop to activate this icon. Codex can still work by itself.", root);
+            }
 
             string json;
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
@@ -51,7 +61,9 @@ internal static class ClaudeUsageReader
                 samples.Add(new(DateTimeOffset.FromUnixTimeMilliseconds(milliseconds), org, values));
             }
 
-            if (samples.Count == 0) return new([], path, now, "Claude's usage cache contains no samples yet.");
+            if (samples.Count == 0)
+                return Unavailable(now, path, ProviderState.Waiting, "Claude cache found — no samples yet",
+                    "Open Claude Desktop's Usage screen, then choose Refresh now.", Path.GetDirectoryName(path));
             samples.Sort((a, b) => a.Time.CompareTo(b.Time));
             string? activeOrg = samples[^1].Org;
             List<UsageSample> active = samples.Where(x => x.Org == activeOrg).ToList();
@@ -82,11 +94,30 @@ internal static class ClaudeUsageReader
             }
 
             metrics = metrics.OrderBy(x => Array.FindIndex(Definitions, d => d.Key == x.Key)).ToList();
-            return new(metrics, path, now,
-                metrics.Count == 0 ? "No recognized usage limits were found in Claude's cache." : null);
+            if (!metrics.Any(x => x.IsAvailable))
+                return Unavailable(now, path, ProviderState.Error, "Claude data format is not recognized",
+                    "Claude may have changed its local format. Update AI Usage Tray or report this on GitHub.",
+                    Path.GetDirectoryName(path), "No recognized usage limits were found in Claude's cache.");
+
+            DateTimeOffset freshest = metrics.Where(x => x.IsAvailable).Max(x => x.ObservedAt);
+            bool stale = now - freshest > TimeSpan.FromMinutes(20);
+            ProviderStatus status = stale
+                ? new(ProviderState.Stale, "Claude data is stale",
+                    "Open Claude Desktop to refresh its local usage cache.", Path.GetDirectoryName(path))
+                : ProviderStatus.Ready(Path.GetDirectoryName(path));
+            return new(metrics, path, now, null, status);
         }
-        catch (Exception ex) { return new([], historyPath, now, ex.Message); }
+        catch (Exception ex)
+        {
+            return Unavailable(now, historyPath, ProviderState.Error, "Claude usage data could not be read",
+                "The file may be changing or its format may have changed. Refresh once, then report it if this persists.",
+                historyPath is null ? null : Path.GetDirectoryName(historyPath), ex.Message);
+        }
     }
+
+    private static ClaudeSnapshot Unavailable(DateTimeOffset now, string? path, ProviderState state,
+        string label, string guidance, string? dataRoot, string? error = null) =>
+        new([], path, now, error, new(state, label, guidance, dataRoot));
 
     private static DateTimeOffset? InferReset(IReadOnlyList<UsageSample> samples, string key,
         TimeSpan? window, DateTimeOffset now)

@@ -92,8 +92,12 @@ internal sealed class ClaudeStatsForm : StatsFormBase
         g.DrawString("CLAUDE USAGE", titleFont, title, area.Left, area.Top);
         g.DrawString("Ctrl+Alt+C", Font, muted, area.Right - (IsOverlay ? 104 : 72), area.Top + 3);
         if (snapshot.Metrics.Count == 0)
-            g.DrawString(snapshot.Error ?? "No usage data yet.", Font, muted,
-                new RectangleF(area.Left, area.Top + 38, area.Width, 80));
+        {
+            using var statusFont = new Font("Segoe UI Semibold", 10f);
+            g.DrawString(snapshot.Status.Label, statusFont, text, area.Left, area.Top + 38);
+            g.DrawString(snapshot.Status.Guidance, Font, muted,
+                new RectangleF(area.Left, area.Top + 64, area.Width, 55));
+        }
         else
         {
             int y = area.Top + 38;
@@ -123,10 +127,19 @@ internal sealed class ClaudeStatsForm : StatsFormBase
             }
         }
         DateTimeOffset? freshest = snapshot.Metrics.Where(x => x.IsAvailable).Select(x => (DateTimeOffset?)x.ObservedAt).Max();
-        string footer = freshest is null ? $"Checked {snapshot.CheckedAt.LocalDateTime:HH:mm:ss}"
-            : $"Data {TimeFormatting.Age(freshest.Value)}  ·  checked {snapshot.CheckedAt.LocalDateTime:HH:mm:ss}";
+        string footer = freshest is null ? $"{StateName(snapshot.Status.State)}  ·  checked {snapshot.CheckedAt.LocalDateTime:HH:mm:ss}"
+            : $"{StateName(snapshot.Status.State)}  ·  data {TimeFormatting.Age(freshest.Value, snapshot.CheckedAt)}  ·  checked {snapshot.CheckedAt.LocalDateTime:HH:mm:ss}";
         g.DrawString(footer, new Font("Segoe UI", 8f), muted, area.Left, area.Bottom - 17);
     }
+
+    private static string StateName(ProviderState state) => state switch
+    {
+        ProviderState.Ready => "Current",
+        ProviderState.Stale => "Stale",
+        ProviderState.Waiting => "Waiting",
+        ProviderState.NotDetected => "Optional",
+        _ => "Needs attention"
+    };
 }
 
 internal sealed class CodexStatsForm : StatsFormBase
@@ -154,8 +167,12 @@ internal sealed class CodexStatsForm : StatsFormBase
         g.DrawString("CODEX USAGE", titleFont, title, area.Left, area.Top);
         g.DrawString("Ctrl+Alt+O", Font, muted, area.Right - (IsOverlay ? 104 : 72), area.Top + 3);
         if (snapshot.Limits.Count == 0)
-            g.DrawString(snapshot.Error ?? "No rate-limit data yet.", Font, muted,
-                new RectangleF(area.Left, area.Top + 38, area.Width, 45));
+        {
+            using var statusFont = new Font("Segoe UI Semibold", 10f);
+            g.DrawString(snapshot.Status.Label, statusFont, text, area.Left, area.Top + 38);
+            g.DrawString(snapshot.Status.Guidance, Font, muted,
+                new RectangleF(area.Left, area.Top + 64, area.Width, 52));
+        }
         else
         {
             int y = area.Top + 38;
@@ -187,8 +204,16 @@ internal sealed class CodexStatsForm : StatsFormBase
         string context = snapshot.ContextWindow is null ? $"Plan {snapshot.PlanType ?? "unknown"}"
             : $"Model context window  {TimeFormatting.Number(snapshot.ContextWindow.Value)}  ·  plan {snapshot.PlanType ?? "unknown"}";
         g.DrawString(context, new Font("Segoe UI", 8f), muted, area.Left, tokenY + 20);
-        string footer = snapshot.ObservedAt is null ? $"Checked {snapshot.CheckedAt.LocalDateTime:HH:mm:ss}"
-            : $"Data {TimeFormatting.Age(snapshot.ObservedAt.Value)}  ·  checked {snapshot.CheckedAt.LocalDateTime:HH:mm:ss}";
+        string state = snapshot.Status.State switch
+        {
+            ProviderState.Ready => "Current",
+            ProviderState.Stale => "Stale",
+            ProviderState.Waiting => "Waiting",
+            ProviderState.NotDetected => "Optional",
+            _ => "Needs attention"
+        };
+        string footer = snapshot.ObservedAt is null ? $"{state}  ·  checked {snapshot.CheckedAt.LocalDateTime:HH:mm:ss}"
+            : $"{state}  ·  data {TimeFormatting.Age(snapshot.ObservedAt.Value, snapshot.CheckedAt)}  ·  checked {snapshot.CheckedAt.LocalDateTime:HH:mm:ss}";
         g.DrawString(footer, new Font("Segoe UI", 8f), muted, area.Left, area.Bottom - 15);
     }
 }
