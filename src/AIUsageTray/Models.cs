@@ -1,5 +1,7 @@
 namespace AIUsageTray;
 
+using System.Globalization;
+
 internal enum ProviderState
 {
     Ready,
@@ -62,4 +64,17 @@ internal static class TimeFormatting
         >= 1_000 => $"{value / 1_000d:0.#}K",
         _ => value.ToString("N0")
     };
+
+    internal static string Reset(DateTimeOffset resetAt, DateTimeOffset now, bool fallback = false)
+    {
+        TimeSpan remaining = resetAt - now;
+        long totalMinutes = Math.Max(0, (long)Math.Ceiling(remaining.TotalMinutes));
+        long hours = totalMinutes / 60;
+        long minutes = totalMinutes % 60;
+        string countdown = hours > 0 ? $"{hours}h {minutes} min" : $"{minutes} min";
+        DateTime localReset = resetAt.LocalDateTime;
+        string day = localReset.Date == now.LocalDateTime.Date ? string.Empty : $"{localReset:ddd} ";
+        string localTime = localReset.ToString("t", CultureInfo.CurrentCulture);
+        return $"Resets in {countdown}  ·  {day}{localTime}" + (fallback ? " (fallback)" : string.Empty);
+    }
 }

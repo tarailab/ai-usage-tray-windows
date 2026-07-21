@@ -19,6 +19,8 @@ ClaudeMetric weekly = claude.Metrics.Single(x => x.Key == "seven_day");
 ClaudeMetric fable = claude.Metrics.Single(x => x.Key == "fable");
 Assert(fiveHour.Utilization == 42, "Claude five-hour percentage was not parsed.");
 Assert(weekly.Utilization == 18, "Claude weekly percentage was not parsed.");
+Assert(fiveHour.Label == "Current session" && weekly.Label == "All models" && fable.Label == "Fable",
+    "Claude labels should mirror the wording in Claude's Usage screen.");
 Assert(weekly.ResetIsFallback && weekly.ResetAt?.DayOfWeek == DayOfWeek.Wednesday &&
        weekly.ResetAt?.Hour == 21 && weekly.ResetAt?.Minute == 59,
     "Configured Claude weekly fallback was not applied.");
@@ -36,6 +38,15 @@ Assert(codex.TotalTokens == 125000 && codex.LastTurnTokens == 9000,
     "Codex token counters were not parsed.");
 Assert(codex.PlanType == "plus" && codex.ContextWindow == 258400,
     "Codex plan/context metadata was not parsed.");
+
+DateTimeOffset resetTestNow = new(2026, 7, 21, 10, 0, 0, TimeSpan.Zero);
+DateTimeOffset resetTestAt = resetTestNow.AddHours(13).AddMinutes(5);
+string resetText = TimeFormatting.Reset(resetTestAt, resetTestNow);
+Assert(resetText.Contains("Resets in 13h 5 min") &&
+       resetText.Contains(resetTestAt.LocalDateTime.ToString("t", System.Globalization.CultureInfo.CurrentCulture)),
+    "Reset text should combine a relative countdown with the Windows short-time format.");
+Assert(TimeFormatting.Reset(resetTestNow.AddMinutes(35), resetTestNow).Contains("Resets in 35 min"),
+    "Sub-hour reset text should match Claude's concise wording.");
 
 string temporaryRoot = Path.Combine(Path.GetTempPath(), $"AIUsageTray-tests-{Guid.NewGuid():N}");
 try

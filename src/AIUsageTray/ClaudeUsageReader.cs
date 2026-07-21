@@ -6,9 +6,9 @@ internal static class ClaudeUsageReader
 {
     private static readonly (string Key, string ShortKey, string Label, TimeSpan? Window)[] Definitions =
     [
-        ("five_hour", "fh", "5-hour session", TimeSpan.FromHours(5)),
-        ("seven_day", "sd", "7-day total", TimeSpan.FromDays(7)),
-        ("fable", "7d_oi", "7-day Fable", TimeSpan.FromDays(7)),
+        ("five_hour", "fh", "Current session", TimeSpan.FromHours(5)),
+        ("seven_day", "sd", "All models", TimeSpan.FromDays(7)),
+        ("fable", "7d_oi", "Fable", TimeSpan.FromDays(7)),
         ("seven_day_opus", "so", "7-day Opus", TimeSpan.FromDays(7)),
         ("seven_day_sonnet", "sn", "7-day Sonnet", TimeSpan.FromDays(7)),
         ("seven_day_oauth_apps", "oa", "7-day OAuth apps", TimeSpan.FromDays(7)),
@@ -89,7 +89,7 @@ internal static class ClaudeUsageReader
             if (metrics.All(x => x.Key != "fable"))
             {
                 DateTimeOffset? fallback = settings.NextClaudeWeeklyReset(now);
-                metrics.Add(new("fable", "7-day Fable", double.NaN, samples[^1].Time,
+                metrics.Add(new("fable", "Fable", double.NaN, samples[^1].Time,
                     fallback, fallback is not null));
             }
 

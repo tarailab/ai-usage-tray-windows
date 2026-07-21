@@ -100,7 +100,8 @@ Claude Desktop currently does not save the separate Fable percentage in its loca
 history on every build. When unavailable, the row says so instead of guessing.
 Claude reset timestamps are inferred from locally observed resets. If your weekly
 reset has not been learned, right-click the Claude icon and choose **Weekly reset
-fallback…** to enter the day and time shown by Claude.
+fallback…** to enter the day and time shown by Claude. Known resets show both a
+countdown and the local reset time; clock text follows your Windows 12/24-hour setting.
 
 Codex account limits and reset timestamps come from its newest local rate-limit
 event. “Task tokens” is activity in the latest task, not remaining context capacity.

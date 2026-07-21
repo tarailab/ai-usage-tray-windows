@@ -119,8 +119,7 @@ internal sealed class ClaudeStatsForm : StatsFormBase
                 if (usedWidth > 0) g.FillRoundedRectangle(fill,
                     new Rectangle(area.Left, barY, Math.Max(6, usedWidth), 7), 3);
                 string reset = metric.ResetAt is null ? "Reset time: learning"
-                    : metric.ResetIsFallback ? $"Reset {metric.ResetAt.Value.LocalDateTime:ddd h:mm tt} (your fallback)"
-                    : $"Next reset ≈ {metric.ResetAt.Value.LocalDateTime:ddd h:mm tt}";
+                    : TimeFormatting.Reset(metric.ResetAt.Value, snapshot.CheckedAt, metric.ResetIsFallback);
                 if (!metric.IsAvailable && metric.ResetAt is null) reset = "Separate Fable value is not saved by Claude Desktop";
                 g.DrawString(reset, new Font("Segoe UI", 8f), muted, area.Left, barY + 10);
                 y += 48;
@@ -192,7 +191,7 @@ internal sealed class CodexStatsForm : StatsFormBase
                 if (usedWidth > 0) g.FillRoundedRectangle(fill,
                     new Rectangle(area.Left, barY, Math.Max(6, usedWidth), 7), 3);
                 string reset = limit.ResetsAt is null ? "Reset time not reported"
-                    : $"Resets {limit.ResetsAt.Value.LocalDateTime:ddd h:mm tt}";
+                    : TimeFormatting.Reset(limit.ResetsAt.Value, snapshot.CheckedAt);
                 g.DrawString(reset, new Font("Segoe UI", 8f), muted, area.Left, barY + 10);
                 y += 48;
             }
