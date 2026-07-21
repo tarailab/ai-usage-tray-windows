@@ -21,6 +21,19 @@ anonymous throwaway account.
 - Security boundary: <https://github.com/tarailab/ai-usage-tray-windows/blob/main/SECURITY.md>
 - Bug report: <https://github.com/tarailab/ai-usage-tray-windows/issues/new/choose>
 
+## Communities
+
+There is no established, high-signal Windows-only community for both tools. Use the
+product communities below and make the Windows focus explicit in the title.
+
+| Community | Exact link | Best use |
+|---|---|---|
+| ClaudeAI on Reddit | <https://www.reddit.com/r/ClaudeAI/> | First showcase and Claude usage feedback |
+| Claude Code on Reddit | <https://www.reddit.com/r/ClaudeCode/> | Claude Code-specific detection questions |
+| Codex on Reddit | <https://www.reddit.com/r/codex/> | Codex Windows and local-session compatibility |
+| OpenAI Developer Community: Codex | <https://community.openai.com/c/codex/37> | Technical feedback from Codex users |
+| Hacker News: Show HN | <https://news.ycombinator.com/showhn.html> | Later launch after real-user feedback |
+
 ## First post: r/ClaudeAI
 
 Post at <https://www.reddit.com/r/ClaudeAI/> as a project showcase. Before submitting,
