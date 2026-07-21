@@ -14,8 +14,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly HotkeyWindow hotkeys = new();
     private readonly ToolStripMenuItem claudeStatusItem = new() { Enabled = false };
     private readonly ToolStripMenuItem codexStatusItem = new() { Enabled = false };
-    private readonly List<ToolStripMenuItem> claudeVisibilityItems = [];
-    private readonly List<ToolStripMenuItem> codexVisibilityItems = [];
+    private readonly List<(ToolStripMenuItem Item, TrayIconSelection Selection)> trayIconSelectionItems = [];
     private readonly List<ToolStripMenuItem> startupItems = [];
     private readonly System.Windows.Forms.Timer refreshTimer = new() { Interval = 30_000 };
     private readonly System.Windows.Forms.Timer hoverTimer = new() { Interval = 500 };
@@ -78,6 +77,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private ContextMenuStrip BuildMenu(UsageProvider provider, ToolStripMenuItem statusItem)
     {
         var menu = new ContextMenuStrip();
+        menu.Opening += (_, _) =>
+        {
+            UpdateTrayIconMenuChecks();
+            UpdateStartupMenuChecks();
+        };
         statusItem.Text = provider == UsageProvider.Claude ? "Claude: checking…" : "Codex: checking…";
         menu.Items.Add(statusItem);
         menu.Items.Add(new ToolStripSeparator());
@@ -123,36 +127,24 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private ToolStripMenuItem BuildTrayIconsMenu()
     {
-        var parent = new ToolStripMenuItem("Visible tray icons");
-        var claudeItem = new ToolStripMenuItem("Claude icon");
-        var codexItem = new ToolStripMenuItem("Codex icon");
-        claudeItem.Click += (_, _) => SetTrayIconVisibility(UsageProvider.Claude,
-            !settings.ClaudeTrayIconVisible);
-        codexItem.Click += (_, _) => SetTrayIconVisibility(UsageProvider.Codex,
-            !settings.CodexTrayIconVisible);
-        claudeVisibilityItems.Add(claudeItem);
-        codexVisibilityItems.Add(codexItem);
-        parent.DropDownItems.AddRange([claudeItem, codexItem]);
+        var parent = new ToolStripMenuItem("Tray icons");
+        AddSelection("Claude only", TrayIconSelection.Claude);
+        AddSelection("Codex only", TrayIconSelection.Codex);
+        AddSelection("Both", TrayIconSelection.Both);
         return parent;
+
+        void AddSelection(string label, TrayIconSelection selection)
+        {
+            var item = new ToolStripMenuItem(label);
+            item.Click += (_, _) => SetTrayIconSelection(selection);
+            trayIconSelectionItems.Add((item, selection));
+            parent.DropDownItems.Add(item);
+        }
     }
 
-    private void SetTrayIconVisibility(UsageProvider provider, bool visible)
+    private void SetTrayIconSelection(TrayIconSelection selection)
     {
-        bool claudeVisible = provider == UsageProvider.Claude ? visible : settings.ClaudeTrayIconVisible;
-        bool codexVisible = provider == UsageProvider.Codex ? visible : settings.CodexTrayIconVisible;
-        if (!claudeVisible && !codexVisible)
-        {
-            MessageBox.Show("Keep at least one tray icon visible so you can reopen settings and exit the app.",
-                Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
-            UpdateTrayIconMenuChecks();
-            return;
-        }
-
-        AppSettings updated = settings with
-        {
-            ClaudeTrayIconVisible = claudeVisible,
-            CodexTrayIconVisible = codexVisible
-        };
+        AppSettings updated = settings.WithTrayIconSelection(selection);
         try
         {
             updated.Save();
@@ -181,10 +173,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private void UpdateTrayIconMenuChecks()
     {
-        foreach (ToolStripMenuItem item in claudeVisibilityItems)
-            item.Checked = settings.ClaudeTrayIconVisible;
-        foreach (ToolStripMenuItem item in codexVisibilityItems)
-            item.Checked = settings.CodexTrayIconVisible;
+        TrayIconSelection selected = settings.TrayIconSelection;
+        foreach ((ToolStripMenuItem item, TrayIconSelection selection) in trayIconSelectionItems)
+            item.Checked = selection == selected;
     }
 
     private void UpdateStartupMenuChecks()

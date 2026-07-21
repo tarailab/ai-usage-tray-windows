@@ -19,6 +19,13 @@ AppSettings recoveredVisibility = new AppSettings
 }.EnsureVisibleIcon();
 Assert(recoveredVisibility.ClaudeTrayIconVisible && recoveredVisibility.CodexTrayIconVisible,
     "Invalid settings must not leave the app with no way to reopen its tray menu.");
+Assert(new AppSettings().WithTrayIconSelection(TrayIconSelection.Claude).TrayIconSelection ==
+       TrayIconSelection.Claude, "Claude-only tray selection must be exclusive.");
+Assert(new AppSettings().WithTrayIconSelection(TrayIconSelection.Codex).TrayIconSelection ==
+       TrayIconSelection.Codex, "Codex-only tray selection must be exclusive.");
+Assert(new AppSettings { ClaudeTrayIconVisible = false, CodexTrayIconVisible = false }
+           .WithTrayIconSelection(TrayIconSelection.Both).TrayIconSelection == TrayIconSelection.Both,
+    "Both tray selection must restore both icons.");
 Assert(AppInstaller.IsExpectedRunValue($"\"{AppInstaller.InstalledExe}\"") &&
        !AppInstaller.IsExpectedRunValue($"cmd.exe /c start \"\" \"{AppInstaller.InstalledExe}\""),
     "Startup detection must accept only the exact per-user app command.");

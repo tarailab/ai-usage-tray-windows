@@ -20,3 +20,5 @@ All notable changes are documented here. This project follows semantic versionin
 - Claude labels matching its Usage screen, with relative reset countdowns and system-formatted local times.
 - Both tray icons visible by default with per-provider visibility controls in either tray menu.
 - GitHub help entry plus bounded local-file parsing and release-workflow hardening.
+- A mutually exclusive Claude-only, Codex-only, or Both tray-icon selector.
+- Updates preserve the user's Start with Windows choice; both tray menus refresh their shared state when opened.

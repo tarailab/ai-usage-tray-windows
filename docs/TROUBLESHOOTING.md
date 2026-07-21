@@ -6,8 +6,8 @@ Click the **^** arrow beside the Windows clock. If the icons are there, drag the
 onto the taskbar. You can also open **Settings → Personalization → Taskbar → Other
 system tray icons** and enable AI Usage Tray.
 
-If one provider icon is visible, right-click it and open **Visible tray icons** to
-restore the other. The app refuses to hide both icons at once.
+If one provider icon is visible, right-click it and open **Tray icons**, then choose
+**Claude only**, **Codex only**, or **Both**. The menu has no option to hide both.
 
 ## An icon shows a gray `–`
 

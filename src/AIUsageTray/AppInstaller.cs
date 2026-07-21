@@ -32,6 +32,7 @@ internal static class AppInstaller
     {
         EnsureManagedPath(InstallDirectory);
         EnsureManagedPath(DataDirectory);
+        bool firstInstall = !File.Exists(InstalledExe);
         Directory.CreateDirectory(InstallDirectory);
         Directory.CreateDirectory(DataDirectory);
         string source = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot locate the running app.");
@@ -40,7 +41,7 @@ internal static class AppInstaller
             StopInstalledCopyForUpdate();
             File.Copy(source, InstalledExe, true);
         }
-        SetRunAtStartup(true);
+        if (firstInstall) SetRunAtStartup(true);
         return InstalledExe;
     }
 
@@ -97,27 +98,39 @@ internal static class AppInstaller
     {
         EnsureManagedPath(InstallDirectory);
         EnsureManagedPath(DataDirectory);
-        SetRunAtStartup(false);
+        bool startupWasEnabled = IsRunAtStartupEnabled();
         string script = Path.Combine(Path.GetTempPath(), $"AIUsageTray-uninstall-{Guid.NewGuid():N}.cmd");
-        string installDirectory = EscapeBatchPath(InstallDirectory);
-        string dataDirectory = EscapeBatchPath(DataDirectory);
-        string dataLine = removeSettings ? $"rmdir /s /q \"{dataDirectory}\"\r\n" : string.Empty;
-        File.WriteAllText(script,
-            "@echo off\r\n" +
-            "timeout /t 2 /nobreak >nul\r\n" +
-            $"rmdir /s /q \"{installDirectory}\"\r\n" +
-            dataLine +
-            "del /q \"%~f0\"\r\n");
-        var startInfo = new ProcessStartInfo("cmd.exe")
+        try
         {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WindowStyle = ProcessWindowStyle.Hidden
-        };
-        startInfo.ArgumentList.Add("/d");
-        startInfo.ArgumentList.Add("/c");
-        startInfo.ArgumentList.Add(script);
-        Process.Start(startInfo);
+            SetRunAtStartup(false);
+            string installDirectory = EscapeBatchPath(InstallDirectory);
+            string dataDirectory = EscapeBatchPath(DataDirectory);
+            string dataLine = removeSettings ? $"rmdir /s /q \"{dataDirectory}\"\r\n" : string.Empty;
+            File.WriteAllText(script,
+                "@echo off\r\n" +
+                "timeout /t 2 /nobreak >nul\r\n" +
+                $"rmdir /s /q \"{installDirectory}\"\r\n" +
+                dataLine +
+                "del /q \"%~f0\"\r\n");
+            var startInfo = new ProcessStartInfo("cmd.exe")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+            startInfo.ArgumentList.Add("/d");
+            startInfo.ArgumentList.Add("/c");
+            startInfo.ArgumentList.Add(script);
+            Process.Start(startInfo);
+        }
+        catch
+        {
+            if (startupWasEnabled) SetRunAtStartup(true);
+            try { if (File.Exists(script)) File.Delete(script); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            throw;
+        }
     }
 
     internal static string EscapeBatchPath(string path) => path.Replace("%", "%%", StringComparison.Ordinal);

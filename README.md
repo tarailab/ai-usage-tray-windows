@@ -18,7 +18,8 @@ API key, browser login, cookie access, telemetry, or background web requests.
 4. Look for two square percentage icons beside the Windows clock.
 
 To update later, download the newest release and double-click it. The installer safely
-closes and replaces the running copy, then starts the new version.
+closes and replaces the running copy, starts the new version, and preserves your
+**Start with Windows** choice.
 
 No administrator permission is needed. If Windows SmartScreen appears, choose
 **More info → Run anyway**. Releases are currently unsigned; the source and SHA-256
@@ -30,7 +31,7 @@ tray icons**.
 
 ## What you get
 
-- Two clear tray percentages by default, with either provider icon individually hideable.
+- Two clear tray percentages by default; choose Claude only, Codex only, or both.
 - A perimeter bar that fills clockwise from 12 o'clock.
 - Claude session, weekly, Fable availability, remaining capacity, and reset estimate.
 - Codex account window, remaining capacity, exact reported reset, and local token activity.
@@ -42,8 +43,9 @@ tray icons**.
 ## What appears on different setups
 
 Both icons are visible by default so a newly installed provider can activate automatically.
-If only one matters to you, right-click either icon and use **Visible tray icons**. At
-least one remains visible so settings and Exit cannot become unreachable.
+If only one matters to you, right-click either icon and use **Tray icons** to choose
+**Claude only**, **Codex only**, or **Both**. There is no zero-icon option, so settings
+and Exit cannot become unreachable.
 
 | What is on this PC | Claude icon | Codex icon |
 |---|---|---|
@@ -118,6 +120,10 @@ unrecognized data is shown explicitly.
 | Double-click | Toggle overlay | Toggle overlay |
 | Global shortcut | `Ctrl+Alt+C` | `Ctrl+Alt+O` |
 | Right-click | Settings and actions | Settings and actions |
+
+The shared right-click actions are **Tray icons**, **Start with Windows**, **Help and
+documentation**, **Uninstall**, and **Exit AI Usage Tray**. Changes made from either
+provider menu are reflected in the other.
 
 Press `Esc` or click **×** to close an overlay. The `@tarailab` handle opens this
 repository only when clicked. Choose **Detection details…** to see the exact state,

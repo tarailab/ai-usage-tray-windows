@@ -2,6 +2,13 @@ using System.Text.Json;
 
 namespace AIUsageTray;
 
+internal enum TrayIconSelection
+{
+    Claude,
+    Codex,
+    Both
+}
+
 internal sealed record AppSettings
 {
     private const long MaxSettingsBytes = 64 * 1024;
@@ -63,6 +70,20 @@ internal sealed record AppSettings
     internal AppSettings EnsureVisibleIcon() => ClaudeTrayIconVisible || CodexTrayIconVisible
         ? this
         : this with { ClaudeTrayIconVisible = true, CodexTrayIconVisible = true };
+
+    internal TrayIconSelection TrayIconSelection => (ClaudeTrayIconVisible, CodexTrayIconVisible) switch
+    {
+        (true, false) => TrayIconSelection.Claude,
+        (false, true) => TrayIconSelection.Codex,
+        _ => TrayIconSelection.Both
+    };
+
+    internal AppSettings WithTrayIconSelection(TrayIconSelection selection) => selection switch
+    {
+        TrayIconSelection.Claude => this with { ClaudeTrayIconVisible = true, CodexTrayIconVisible = false },
+        TrayIconSelection.Codex => this with { ClaudeTrayIconVisible = false, CodexTrayIconVisible = true },
+        _ => this with { ClaudeTrayIconVisible = true, CodexTrayIconVisible = true }
+    };
 
     internal DateTimeOffset? NextClaudeWeeklyReset(DateTimeOffset now)
     {
