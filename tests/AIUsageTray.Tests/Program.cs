@@ -90,6 +90,14 @@ try
     CodexSnapshot boundedPlan = CodexUsageReader.Read(boundedPlanRoot, now);
     Assert(boundedPlan.PlanType?.Length == 32, "Untrusted Codex display strings must be bounded.");
 
+    string nullableCodexRoot = Path.Combine(temporaryRoot, "nullable-codex");
+    Directory.CreateDirectory(nullableCodexRoot);
+    File.WriteAllText(Path.Combine(nullableCodexRoot, "nullable-info.jsonl"),
+        "{\"timestamp\":\"2026-07-21T12:00:00Z\",\"type\":\"token_count\",\"payload\":{\"info\":null,\"rate_limits\":{\"primary\":{\"used_percent\":12.5,\"window_minutes\":10080,\"resets_at\":1785000000}}}}" + Environment.NewLine);
+    CodexSnapshot nullableCodex = CodexUsageReader.Read(nullableCodexRoot, now);
+    Assert(nullableCodex.Error is null && nullableCodex.Limits.Count == 1,
+        "Nullable fields in a Codex token event must not abort usage monitoring.");
+
     string missingClaudePath = Path.Combine(temporaryRoot, "missing-claude.json");
     ClaudeSnapshot noClaude = ClaudeUsageReader.Read(settings, missingClaudePath, now,
         new ClaudeInstallationEvidence(false, false));

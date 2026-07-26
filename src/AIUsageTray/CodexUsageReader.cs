@@ -181,13 +181,16 @@ internal static class CodexUsageReader
         {
             using JsonDocument doc = JsonDocument.Parse(line, new JsonDocumentOptions { MaxDepth = 32 });
             JsonElement root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return null;
             if (!root.TryGetProperty("timestamp", out JsonElement timestampEl) ||
+                timestampEl.ValueKind != JsonValueKind.String ||
                 !DateTimeOffset.TryParse(timestampEl.GetString(), CultureInfo.InvariantCulture,
                     DateTimeStyles.AssumeUniversal, out DateTimeOffset timestamp)) return null;
-            if (!root.TryGetProperty("payload", out JsonElement payload)) return null;
+            if (!root.TryGetProperty("payload", out JsonElement payload) ||
+                payload.ValueKind != JsonValueKind.Object) return null;
             long total = 0, last = 0;
             long? context = null;
-            if (payload.TryGetProperty("info", out JsonElement info))
+            if (payload.TryGetProperty("info", out JsonElement info) && info.ValueKind == JsonValueKind.Object)
             {
                 if (info.TryGetProperty("total_token_usage", out JsonElement totals)) total = ReadInt64(totals, "total_tokens");
                 if (info.TryGetProperty("last_token_usage", out JsonElement lastUsage)) last = ReadInt64(lastUsage, "total_tokens");
@@ -212,7 +215,8 @@ internal static class CodexUsageReader
     }
 
     private static long ReadInt64(JsonElement parent, string name) =>
-        parent.TryGetProperty(name, out JsonElement value) && value.TryGetInt64(out long result) ? result : 0;
+        parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty(name, out JsonElement value) &&
+        value.TryGetInt64(out long result) ? result : 0;
 
     private static LimitData? ParseLimit(JsonElement parent, string name)
     {

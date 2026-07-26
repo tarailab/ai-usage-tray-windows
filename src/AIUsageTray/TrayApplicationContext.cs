@@ -335,7 +335,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     }
 
     private static void ShowAbout() => MessageBox.Show(
-        "AI Usage Tray for Windows · v0.1.0\n\n" +
+        "AI Usage Tray for Windows · v0.1.1\n\n" +
         "Up to two tray icons, one quiet native process. Reads existing local Claude Desktop and Codex usage files.\n\n" +
         "Privacy: no credentials, cookies, API keys, telemetry, or network requests are used. " +
         "The GitHub link opens only when you click it.\n\nIndependent project by @tarailab.",

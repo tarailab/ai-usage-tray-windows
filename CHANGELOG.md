@@ -2,6 +2,11 @@
 
 All notable changes are documented here. This project follows semantic versioning.
 
+## 0.1.1 — 2026-07-26
+
+- Fixed Codex monitoring when an older or incomplete local `token_count` event has
+  `null` nested data. Valid newer usage events now continue to be read normally.
+
 ## Unreleased
 
 - Added a GitHub-ready social preview, visual landing section, and public launch kit.
